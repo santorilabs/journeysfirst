@@ -63,6 +63,10 @@
     "./display": {
       "types": "./types/shared/display.d.ts",
       "default": "./src/shared/display.js"
+    },
+    "./session": {
+      "types": "./types/shared/session.d.ts",
+      "default": "./src/shared/session.js"
     }
   },
   "files": [

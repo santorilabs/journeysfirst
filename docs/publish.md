@@ -29,3 +29,5 @@ API: `PUT /runs/<id>` with `{digest, run, files, journey}` (journey optional). `
 Every error is `{"error": {"code", "message", "hint", "problems"}}`, and `problems` lists every problem at once. A 503 means the service is busy. Publish waits for its `Retry-After` (at most 30 seconds, or 5 when it is not a number of seconds) and tries again, up to three times. The protocol is one function, `publishHandler(store)` in `journeysfirst/publish-handler`. The dev server runs it on a memory store. A hosted service runs the same function on its own database and storage, so both answer the same codes and bodies.
 
 `journeysfirst/display` has the helpers a page needs to show a run (`isCheck`, `screenshotFile`, `stepState`, `runTitle`, `clock`, `videoAt`, the verdict labels). It has no Node imports, so a browser can load it.
+
+`journeysfirst/session` reads the session an agent's run kept: `sessionFile(run)` names the file, and `sessionItems(text, startedAt, steps)` gives its rows (what the agent said, each command, each tool call). It has no Node imports either.

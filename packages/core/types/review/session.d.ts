@@ -1,29 +1,8 @@
-export type SessionItem = {
-    kind: "said" | "command" | "call";
-    name: string;
-    where?: string;
-    ok: boolean;
-    at?: number;
-    ms?: number;
-    note?: string;
-    parts: Array<{
-        label: string;
-        text: string;
-    }>;
-    step?: number;
-};
-export type StepLike = {
-    says?: unknown;
-    check?: unknown;
-    id?: unknown;
-};
+export type SessionItem = import("../shared/session.js").SessionItem;
+export type StepLike = import("../shared/session.js").StepLike;
 /**
- * One thing the agent did.
- * @typedef {{kind: "said" | "command" | "call", name: string, where?: string, ok: boolean, at?: number, ms?: number,
- *   note?: string, parts: Array<{label: string, text: string}>, step?: number}} SessionItem
- *   name: the command, the tool, or what was said. where: the tool's server. at: seconds into the run.
- *   note: a short fact for the row's end, like "exit 1". step: the step this row ended, when it recorded one.
- * @typedef {{says?: unknown, check?: unknown, id?: unknown}} StepLike
+ * @typedef {import("../shared/session.js").SessionItem} SessionItem
+ * @typedef {import("../shared/session.js").StepLike} StepLike
  */
 /**
  * The run's saved session, when it has one that can be read.
@@ -40,15 +19,6 @@ export declare function readSession(run: {
     items: SessionItem[];
     truncated: boolean;
 } | null;
-/**
- * The rows in a session file. Reads both forms Codex saves: its session
- * record (each line has a time) and the events it prints (no times).
- * @param {string} text one JSON object per line
- * @param {string} [startedAt] when the run started, to say how far in each row is
- * @param {StepLike[]} [steps] the run's steps, to find where each one ended
- * @returns {SessionItem[]}
- */
-export declare function sessionItems(text: string, startedAt?: string, steps?: StepLike[]): SessionItem[];
 /**
  * What an agent's run recorded, as tabs: its session first, then each file it kept.
  * @param {{items: SessionItem[], truncated: boolean}} session

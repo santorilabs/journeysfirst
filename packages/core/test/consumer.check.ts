@@ -11,6 +11,7 @@ import { startDevServer } from "journeysfirst/dev-server";
 import { PublishError, errorReply } from "journeysfirst/publish-handler";
 import { runAnswer } from "journeysfirst/run-answer";
 import { isCheck, screenshotFile } from "journeysfirst/display";
+import { sessionFile, sessionItems, type SessionItem } from "journeysfirst/session";
 
 const journey: Journey = parseJourney("format: journeysfirst/v1");
 const problems: string[] = validateJourney(journey);
@@ -57,6 +58,7 @@ const reply: { status: number } = errorReply(404, "not_found", "There is no run 
 const answer = runAnswer(raw, { runId: "r1", state: "sealed", url: "https://journeys.example.test/r/r1", fileUrl: (name) => `https://journeys.example.test/f/${name}` });
 const checkIds: string[] = raw.steps.filter(isCheck).map((step) => step.id);
 const firstShot: string | undefined = screenshotFile(shots[0]);
+const rows: SessionItem[] = sessionFile(raw) ? sessionItems("", raw.started_at, raw.steps) : [];
 
-export { answer, checkIds, firstShot, format, recorder, refused, reply, reporter, run, server };
+export { answer, checkIds, firstShot, format, recorder, refused, reply, reporter, rows, run, server };
 export { checked, digest, files, lists, problems, published, result, settled, shots, text, version, cases };
