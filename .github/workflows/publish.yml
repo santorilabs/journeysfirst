@@ -39,7 +39,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: npm test
-      - run: npm run check:names
+      - name: No private names in the package
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+        run: npm run check:names -- --require-terms
       - name: Pack and verify the release artifact
         id: pack
         working-directory: packages/core

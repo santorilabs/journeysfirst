@@ -32,8 +32,6 @@ jobs:
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Tests
         run: npm test
-      - name: No private code
-        run: npm run check:names
       - name: Types match the code
         run: npm run types -w packages/core && git diff --exit-code packages/core/types
       - name: Files under 600 lines (AGENTS.md)

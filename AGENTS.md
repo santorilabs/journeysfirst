@@ -1,5 +1,7 @@
 # Rules for agents working on Journeys First
 
+**This repo is public, and so is its npm package.** Never bring text from a private repo into it: not its docs, `AGENTS.md`, `CLAUDE.md`, skills, agent memory or PR evidence, and not a format or checklist built from them. If you are not sure whether something is private, ask the person before you commit it.
+
 This repo holds the journey and run formats, the rules a run must pass, the runner and recorder, the review page, the publish client and protocol, and the skills. MIT.
 
 Read first: [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [spec/journey-format-v1.md](spec/journey-format-v1.md), [spec/run-results-v1.md](spec/run-results-v1.md), [docs/how-it-fits.md](docs/how-it-fits.md).

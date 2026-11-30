@@ -21,7 +21,7 @@ Run all of these before you open a pull request. CI runs the same ones.
 
 ```bash
 npm test                    # unit tests, plus the example run end to end
-npm run check:names         # the core imports only Node built-ins, yaml and @playwright/test
+npm run check:names         # no private names, and the core imports only Node built-ins, yaml and @playwright/test
 npm run types -w packages/core && git diff --exit-code packages/core/types
 ```
 

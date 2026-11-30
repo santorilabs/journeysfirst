@@ -1,0 +1,60 @@
+name: private names
+
+# Runs scripts/check-names.mjs on the tree, the PR title and body, and the
+# commit messages. The private term list comes from the PRIVATE_TERMS secret
+# (1 regular expression per line). It is never printed: a match shows only
+# the file and line.
+#
+# GitHub does not give secrets to pull requests from forks. Those get the
+# public rules only, and the full check runs on main after merge.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-names-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: No private names
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Check
+        env:
+          PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          require=--require-terms
+          if [ "$FROM_FORK" = true ]; then
+            echo "::notice::This pull request is from a fork, and GitHub does not give secrets to forks. Only the public rules run here. The private term list is checked on main after merge."
+            require=
+          fi
+          meta="$RUNNER_TEMP/meta"
+          mkdir -p "$meta"
+          printf '%s\n' "$PR_TITLE" > "$meta/pr-title"
+          printf '%s\n' "$PR_BODY" > "$meta/pr-body"
+          # A new branch or a rewritten history has no usable base: check the head commit only.
+          range="$BASE..$HEAD"
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || range="-1 $HEAD"
+          for sha in $(git rev-list $range); do
+            git log -1 --format=%B "$sha" > "$meta/commit-${sha:0:12}"
+          done
+          node scripts/check-names.mjs $require $(printf -- '--meta %s ' "$meta"/*)
