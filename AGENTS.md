@@ -56,3 +56,112 @@ Docs, skills, errors and CLI output use plain, simple words.
 ## Pull requests
 
 Use the three headings in [CONTRIBUTING.md](CONTRIBUTING.md): Problem, How, Verification. A change to the review page or the dev server needs screenshots at desktop width and at 375px.
+
+## Reviewing PRs for a person
+
+Use this when a person asks you to review, go through or explain open PRs, or asks what a PR does or whether it is verified. It is the report you give them in chat or in a room. Review bots that comment on a PR follow `REVIEW.md` instead.
+
+The person may not read code. They decide from your report alone, so it has to say what goes wrong, why, what each PR changes and what was proven.
+
+### Before you write
+
+- Run every check first: CI, the tests, a test merge on main, and a read of the diff against this repo's rules for a PR (and `docs/ai-mistakes.md` and `docs/agentic-design-principles.md` where the repo has them). Confirm each key claim in the code or a test result yourself. Never report a PR as checked from its description alone.
+- Group the PRs by the problem they fix. One problem is one cluster, even when it has several PRs.
+- Find which PRs make another obsolete, which conflict, and which must merge or be verified together. PRs that must be verified together should become 1 PR.
+- Review only the person's PRs and their agents' PRs. Leave teammates' PRs alone unless the person names them.
+- Drop any point that goes against something the person already decided.
+
+### Format
+
+Show 1 cluster at a time. Pick the order yourself. Wait for the person before the next one.
+
+```
+## Problem: <plain name>
+
+**Verified?** <1 line: yes, no or partly, and what is missing>
+
+**Decisions for you**
+- #N: merge
+- #M: send back for fixes
+
+**Problem.** What goes wrong, for whom, with a real example and where it was seen.
+**Cause.** Why it happens.
+
+**How the PRs split the fix**
+| PR | Part of the fix | From |
+
+### #N: <its part>
+**Fix.** What changes compared to main today. Say if the PR grew past its problem.
+**Issues**
+- [tag] One problem per line, with a file:line link.
+**Verified:** what was run, and its result.
+**Not verified:** what was not run, and why.
+**Risk:** migration, CLI release, conflicts, merge order.
+
+(repeat for each PR)
+
+**Left after all:** what the cluster still does not fix.
+```
+
+Tag each issue with what it breaks:
+
+- `[patch]`: hides a symptom instead of fixing the cause.
+- `[AI mistake]`: a known agent mistake, such as a stale description, a bundled unrelated change or a hidden failure.
+- `[principle]`: breaks a design principle or a rule this repo already settled.
+- `[gap]`: part of the problem is still not fixed or not checked.
+- `[bug]`: it breaks something that worked.
+
+"From" names the real author: a GitHub login, Devin, Claude in Slack, Codex. Add where the ask came from (a room message, a Slack thread, an issue). Never write "I" or "my agent".
+
+### Example
+
+```
+## Problem: the same bot shows up as 3 agents
+
+**Verified?** #12 yes. #14 is tested, but its migration would never run.
+
+**Decisions for you**
+- #12: merge
+- #14: send back for fixes
+
+**Problem.** The person's bot showed up as 3 agents, 1 per room. A message to it went to 2 copies. Merging the copies by hand failed. (Seen in the design room, msg 17241.)
+**Cause.** The server did not know which agent the bot was, so every room made a new one.
+
+**How the PRs split the fix**
+| PR | Part of the fix | From |
+| #12 | Stop new copies across rooms | Claude in Slack, asked in msg 17241 |
+| #14 | Merging copies no longer fails | Devin, after the manual merge failed |
+
+### #12: stop new copies across rooms
+**Fix.** The session is linked to 1 agent, used in every room.
+**Issues**
+- [gap] A second folder still makes a second agent (sessions.ts:19).
+**Verified:** CI passes. The new journey case fails on main and passes on the branch.
+**Not verified:** "0 split sessions in prod". No query was run.
+**Risk:** has a migration.
+
+### #14: merging copies no longer fails
+**Fix.** A merge drops the duplicate webhook.
+**Issues**
+- [gap] The migration is dated before the last one on main, so the deploy skips it.
+- [AI mistake] It fixes `webhook remove`, but `webhook list` still cannot show the webhook, so nobody can find its id.
+**Verified:** the new test fails on main and passes on the branch.
+**Not verified:** the journey case on main.
+**Risk:** has a migration.
+
+**Left after all:** a bot in a second folder is still a second agent.
+```
+
+### What to avoid
+
+- A verdict table or audit list before the problem. The person cannot judge a verdict before they know the problem, the PR and the fix. Bad: `PASS, cause found before fixing`.
+- Listing passes. List only problems. Bad: `- PASS, no second copy of code`.
+- The same issue under 2 checks. Use 1 issues list with tags.
+- The decision at the end of a long reply. It goes at the top, 1 line per PR. Bad: a reply that ends with "Should I ask the owner to cut it back?"
+- A fix that is already true on main. Say what changes now. Bad: "Every name now shows its id" when an earlier PR already did that.
+- A sentence with no clear actor. Bad: "You can list and remove a webhook on any agent you own." Who is "you": the person or the agent?
+- Terms the person has not seen. Bad: "drops the source's webhook when the keeper has the same URL." Say what the person sees.
+- "Verified" with nothing behind it. Bad: `**Verified:** yes`. Good: "The new test fails on main and passes on the branch."
+- Code. A file:line link is fine. The sentence must make sense without opening it.
+- Several clusters in 1 reply. When the person says "slow down", go back to 1 cluster in this format. The problem is the structure, not the length.
+- If the person asks how something works, explain the flow in a few short steps first, then come back to the format.
