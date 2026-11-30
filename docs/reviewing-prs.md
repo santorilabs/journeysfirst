@@ -15,7 +15,7 @@ If the person asks how something works, explain the flow in a few short steps fi
 ## Before you write
 
 - Run the checks first: CI, the tests, the journeys, and a test merge on main.
-- Read the diff against this repo's rules: `AGENTS.md`, and `docs/ai-mistakes.md` and `docs/agentic-design-principles.md` where the repo has them.
+- Read the diff against this repo's rules in `AGENTS.md`.
 - Confirm each claim yourself, in the code or a test result. A PR description is not evidence.
 - Group the PRs by the problem they fix. 1 problem is 1 cluster, even when it has several PRs.
 - Find which PRs make another obsolete, which conflict, and which must merge or be verified together. PRs that must be verified together should be 1 PR.
@@ -78,39 +78,6 @@ When a cluster has more than 1 PR:
   - `[principle]`: it goes against a design principle or a rule the repo settled.
 - **Root fix vs patch:** 1 line for each AI mistake. Leave the section out when there is none.
 - **Authors:** name the real author (a GitHub login, Devin, Claude in Slack, Codex) and where the ask came from. Write "I" only for your own work.
-
-## Example
-
-Made up, to show the shape.
-
-```
-**Problem:** a reminder fires twice when a list is shared ([#120](https://github.com/example/notes/pull/120))
-
-**Verified?** Partly. The new journey case "A shared reminder fires once for each person" passes locally on 4f2c9a1. CI on 4f2c9a1: 14 passed, 0 failed. Not run: the case on a phone, because the test phone is offline until tomorrow.
-
-**Decision for you:** send #120 back so Codex adds the cleanup for old lists, or merge it now and leave old lists firing twice.
-
-**Problem.** Sam shares a grocery list with Ana. At 6pm Ana gets the reminder twice, 1 for her copy and 1 for Sam's. Seen in issue #88. It happens because each copy of a shared list keeps its own reminder.
-
-**Where main is today:**
-- ❌ A shared list has 1 reminder for each person
-- ❌ 1 person turning off a reminder on a shared list
-- ✅ A list only 1 person uses fires once
-
-**Issues with #120 as it stands:**
-- [gap] A list shared before this change keeps both reminders. Nothing cleans up old lists (reminders.js:42).
-- [regression risk] 12 files, +310/−95. It changes every reminder, not just shared ones, and ships 1 migration.
-- [AI mistake] The description says "reminders sync instantly". Nothing in the diff changes sync.
-- [AI mistake] A reviewer found that a deleted list could still fire. It is handled, with a test.
-
-**My proposal:** send it back. Codex adds the old-list cleanup to #120 today, then I run the phone case tomorrow.
-
----
-
-Root fix vs patch, for each AI mistake in [#120](https://github.com/example/notes/pull/120):
-- **The description claimed a sync change.** Root fix: the line is gone. The description was written before the scope was cut.
-- **A deleted list could still fire.** Patch: the app skips deleted lists when it fires, but their reminders stay saved. The root fix is to delete the reminders with the list, in #120 with the cleanup.
-```
 
 ## What to avoid
 
