@@ -38,7 +38,7 @@ test("each example uses the local package being tested, not a published release"
 });
 
 test("the display entry and runAnswer import nothing from Node, so a browser can load them", async () => {
-  for (const file of ["src/shared/display.js", "src/review/run-answer.js"]) {
+  for (const file of ["src/shared/display.js", "src/shared/session.js", "src/review/run-answer.js"]) {
     const imports = [...readFileSync(join(ROOT, file), "utf8").matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
     assert.ok(imports.every((name) => name === "../shared/display.js"), `${file} imports ${imports.join(", ")}`);
   }
@@ -46,6 +46,8 @@ test("the display entry and runAnswer import nothing from Node, so a browser can
   for (const name of ["isCheck", "screenshotFile", "screenshotPage", "stepState", "runTitle", "clock", "videoAt"]) assert.equal(typeof display[name], "function", name);
   assert.equal(display.LABELS.not_fully_checked, "Not fully checked");
   assert.equal(entry.isCheck, display.isCheck, "the main entry re-exports the same isCheck");
+  const session = await import("journeysfirst/session");
+  for (const name of ["sessionFile", "sessionItems"]) assert.equal(typeof session[name], "function", name);
 });
 
 test("the committed types match the source", () => {

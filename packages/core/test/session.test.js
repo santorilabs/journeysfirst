@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sessionItems } from "../src/review/session.js";
+import { sessionFile, sessionItems } from "../src/shared/session.js";
 import { recordAllPassed, recorder } from "./helpers.js";
 
 const STARTED = "2026-11-26T06:08:20.000Z";
@@ -23,6 +23,12 @@ const RECORD = [
   saved(20, { type: "AgentMessage", content: [{ type: "Text", text: "Done." }] }),
   "{ half a line",
 ].join("\n");
+
+test("the session file is the transcript a run kept whose name ends in session.jsonl", () => {
+  assert.equal(sessionFile({ media: [{ file: "calendar.txt", kind: "transcript" }, { file: "codex-session.jsonl", kind: "transcript" }] }), "codex-session.jsonl");
+  assert.equal(sessionFile({ media: [{ file: "codex-session.jsonl", kind: "video" }] }), undefined);
+  assert.equal(sessionFile({}), undefined);
+});
 
 test("a session record becomes rows: what was said, commands and tool calls, with times and the step each ended", () => {
   const items = sessionItems(RECORD, STARTED, STEPS);

@@ -17,7 +17,7 @@ packages/core/
     runner/                make a run
     publish/               send a run
     review/                show a run
-    shared/                small files the layers share: display.js, local-host.js, version.js
+    shared/                small files the layers share: display.js, session.js, local-host.js, version.js
   types/                   the same folders, as .d.ts files built from the JSDoc
 ```
 
@@ -43,7 +43,7 @@ packages/core/
           draft0/format-v0.js
                                 │
                                 ▼
- shared/: display.js, local-host.js, version.js (they import no other source file)
+ shared/: display.js, session.js, local-host.js, version.js (they import no other source file)
 ```
 
 ### What each folder may import
@@ -147,6 +147,7 @@ Read first: `runAnswer` in `run-answer.js`, then `runPage` in `review.js`.
 Files, in `src/shared/`. None of them imports another source file.
 
 - `display.js`: small helpers a page needs to show a run (`isCheck`, `stepState`, `runTitle`, the verdict labels, and `reviewCounts` and `reviewLine` for a run's findings). It imports nothing, so a browser can load it (a test checks this). `runfile.js` uses it too, which is why it sits here and not in `review/`.
+- `session.js`: an agent's saved session read into rows (`sessionFile`, `sessionItems`): what it said, each command and each tool call, and the step each was done for. It imports nothing, so a hosted service or a browser can load it. `review/session.js` draws the rows.
 - `local-host.js`: what counts as this machine (`localhost`, `127.0.0.1`, `::1`). The review page and the dev server use `hostAllowed` to answer only requests addressed to this machine when they listen on it. `publish.js` uses `isLoopback` to allow plain `http://` only to this machine.
 - `version.js`: the package version, read from `package.json`.
 - `target.js`: the message when a run has no `baseURL` and no `webServer`. `init` prints it, and the Playwright fixture throws it.
@@ -196,6 +197,7 @@ The two formats themselves are stable too: [Journey format v1](../spec/journey-f
 | `journeysfirst/publish-handler` | `publishHandler(store, options)`, the publish protocol over your own store |
 | `journeysfirst/run-answer` | `runAnswer`, the answer for one run |
 | `journeysfirst/display` | Helpers a browser page needs to show a run |
+| `journeysfirst/session` | `sessionFile` and `sessionItems`, an agent's saved session as rows to show |
 | `journeysfirst/dev-server` | `startDevServer`, the protocol on a memory store, for tests |
 
 The package uses ESM and ships TypeScript declarations for every entry above. Files under `src/` and `types/` are not import paths. Import format helpers from `journeysfirst`, not the old `journeysfirst/runfile` path. Use `journeysfirst/publish` to send a run folder or `validate-run` to check one, not the old `journeysfirst/run-folder` path.
