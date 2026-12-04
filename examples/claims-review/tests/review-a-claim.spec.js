@@ -6,7 +6,7 @@ import { test } from "journeysfirst/playwright";
 
 const moved = Boolean(process.env.DEMO_MOVED_FIELD);
 // A run of the planted change says so, and the compare page shows it.
-const tags = moved ? { planted: "This change was planted for a demo: the billing code was moved from the claim's first screen to Details, then Billing." } : {};
+const tags = moved ? { planted: "The billing code was moved from the claim's first screen to Details, then Billing." } : {};
 
 test.journey("journeys/review-a-claim.journey.yaml", { tags, repos: [{ repo: "example/claims-review", branch: moved ? "move-billing-code" : "main" }] }, async ({ journey }) => {
   const you = await journey.page("you", { account: "billing reviewer" });

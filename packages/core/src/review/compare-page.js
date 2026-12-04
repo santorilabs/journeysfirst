@@ -53,7 +53,7 @@ export function comparePage(c, links) {
     const column = (/** @type {string} */ name, /** @type {typeof pair.before} */ { actions }) => `<div class="cmp-side"><p class="line-kind">${name}</p>
       ${actions.length ? `<ol class="cmp-actions">${actions.map((a) => `<li>${a.field ? "fill" : a.name.startsWith("open ") ? "" : "click"} ${esc(a.name)}${typeof a.ms === "number" && !a.field ? ` <span class="how">${esc(a.ms)} ms</span>` : ""}</li>`).join("")}</ol>` : '<p class="how">No click or field.</p>'}</div>`;
     const head = `<p class="line-kind">Step ${pair.n} · ${pair.isCheck ? "Check" : "Action"}${pair.by ? ` · ${esc(roleName(pair.by))}` : ""} · ${badge(pair.state)}${same ? " · same as before" : ""}</p><h2>${esc(pair.text)}</h2>`;
-    const body = `${pair.before.actions.length || pair.after.actions.length ? `<div class="cmp-cols">${column("after", pair.after)}${column("before", pair.before)}</div>` : ""}
+    const body = `${pair.before.actions.length || pair.after.actions.length ? `<div class="cmp-cols">${column("before", pair.before)}${column("after", pair.after)}</div>` : ""}
       <div class="cmp-flip">${tabs(`Which screen at step ${pair.n}`, CHOICES)}
         <div class="cmp-frame">${shot("before", links.before(file(c.before)))}${shot("after", links.after(file(c.after)))}</div></div>
       ${pair.items.length ? `<ul class="findings">${pair.items.map(itemHtml).join("")}</ul>` : ""}`;
@@ -61,7 +61,7 @@ export function comparePage(c, links) {
     return same ? `<details class="cmp-step" id="step-${pair.n}"><summary>${head}</summary>${body}</details>` : `<section class="cmp-step" id="step-${pair.n}">${head}${body}</section>`;
   });
   const whole = c.items.filter((item) => item.step === undefined);
-  const sides = /** @type {Array<[string, Side]>} */ ([["after", c.after], ["before", c.before]]);
+  const sides = /** @type {Array<[string, Side]>} */ ([["before", c.before], ["after", c.after]]);
   const calls = whole.length ? `<section class="cmp-step"><p class="line-kind">The whole run · Agent</p><h2>The agent's tool calls</h2>
     <div class="cmp-cols">${sides.map(([name, side]) => `<div class="cmp-side"><p class="line-kind">${name}</p><ol class="cmp-actions">${[...side.calls.values()].flat().map((call) => `<li>${esc(call.tool)} <span class="${call.error ? "error" : "how"}">${call.error ? "error" : call.ms === undefined ? "" : esc(seconds(call.ms))}</span></li>`).join("")}</ol></div>`).join("")}</div>
     <ul class="findings">${whole.map(itemHtml).join("")}</ul></section>` : "";

@@ -79,9 +79,9 @@ test.journey("journeys/see-what-got-worse-for-each-user.journey.yaml", { measure
       const clicks = await step.locator(".cmp-side").evaluateAll((list) => list.map((side) => side.querySelectorAll(".cmp-actions li").length));
       const shown = await showing();
       const wide = shown.length === 1 && shown[0].side === "after" && shown[0].box[2] > (await step.evaluate((e) => e.getBoundingClientRect().width)) * 0.9;
-      const passed = wide && clicks.length === 2 && clicks[0] - clicks[1] === 2 && /same/i.test(await you.locator("main").innerText());
+      const passed = wide && clicks.length === 2 && clicks[1] - clicks[0] === 2 && /same/i.test(await you.locator("main").innerText());
       if (passed) await step.scrollIntoViewIfNeeded();
-      return { passed, proof: "Read the clicks on each side of the line where you see the billing code, and the screen under them.", evidence: seen(`after ${clicks[0] ?? "no"} clicks, before ${clicks[1] ?? "no"} clicks, ${wide ? "the screen after at full width" : "no full-width screen after"}`), reason: "The page does not show the extra clicks and the screen after.", caption: passed ? "after takes 2 more clicks, and its screen is under them." : "the clicks or the screen are not there." };
+      return { passed, proof: "Read the clicks on each side of the line where you see the billing code, and the screen under them.", evidence: seen(`before ${clicks[0] ?? "no"} clicks, after ${clicks[1] ?? "no"} clicks, ${wide ? "the screen after at full width" : "no full-width screen after"}`), reason: "The page does not show the extra clicks and the screen after.", caption: passed ? "after takes 2 more clicks, and its screen is under them." : "the clicks or the screen are not there." };
     });
 
     const before = (await showing())[0];
