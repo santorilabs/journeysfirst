@@ -1,24 +1,22 @@
-// The compare page for 2 runs of a journey: one sentence for each user, then each
-// line of the runs. A measured line that does not differ is folded. Each line has the
-// clicks each run took, when measured, then one screen at the full width of the page
-// with a switch between after, before and side by side. One at a time, they sit in the
-// same box at the same scale, so flipping shows only what differs. Side by side is the
-// two next to each other, or stacked on a phone. What differs is written under it in
-// words. compare.js decides everything shown here.
+// The compare page: the run page, given 2 runs. The run player shows each step's
+// screenshot from the run before or after, or both side by side, chosen with one
+// switch under the strip. Each step's line says whether it got worse, changed or
+// stayed the same when both runs measured it. Its card says what differs. The
+// third tab has one sentence for each user. compare.js decides everything shown here.
 import { copyFileSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { FILE_NAME } from "../format/runfile.js";
 import { readRunJson } from "../format/run-folder.js";
-import { esc, isCheck, runTitle, screenshotFile } from "../shared/display.js";
+import { esc, runTitle, screenshotFile, stepState } from "../shared/display.js";
 import { OUTCOMES, compareFolders } from "./compare.js";
 import { badge, tabs } from "./primitives.js";
-import { forDisplay, layout } from "./review.js";
-import { roleName } from "./run-player.js";
-import { count, seconds } from "./tool-calls.js";
+import { checkSummary, forDisplay, layout, runDetails, stripHtml } from "./review.js";
+import { RUN_PLAYER_SCRIPT, roleName, runPlayerHtml } from "./run-player.js";
 
 /**
  * @typedef {import("./compare.js").Comparison} Comparison
  * @typedef {import("./compare.js").Side} Side
+ * @typedef {import("./compare.js").Item} Item
  * @typedef {{before: (name: string | undefined) => string | undefined, after: (name: string | undefined) => string | undefined, shown?: Shown}} Links
  *   before, after: the address of a screenshot of each run. shown: the run with its journey's title and promise, when known.
  * @typedef {{journey?: {name?: string, title?: string}, promise?: string}} Shown
@@ -28,15 +26,18 @@ import { count, seconds } from "./tool-calls.js";
 const tested = (side, name) => {
   const { branch, commit } = side.run.repos?.[0] ?? {};
   const at = side.run.started_at;
-  return `${name}${branch ? `: ${branch}` : ""}${commit ? ` @ ${String(commit).slice(0, 7)}` : ""}${at ? `, ${new Date(at).toLocaleString()}` : ""}`;
+  return `${name}: ${[branch && `${branch}${commit ? ` @ ${String(commit).slice(0, 7)}` : ""}`, at && new Date(at).toLocaleString()].filter(Boolean).join(", ")}`;
 };
 
-/** One sentence for each user, worst first. @param {Comparison} c */
-const userRows = (c) => c.users.map((u) => `<div class="row"><span class="title">${badge(u.outcome, OUTCOMES[u.outcome])} ${esc(roleName(u.user))}</span><span class="summary">${esc(u.says)}</span></div>`).join("");
+/** One measured change, in words. @param {Item} item */
+const said = (item) => `<p><b>${OUTCOMES[item.kind]}.</b> ${esc(item.says)}</p>`;
 
-/** How many users have each outcome, as tags. @param {Comparison} c */
-const tally = (c) => Object.entries(OUTCOMES).map(([outcome, label]) => [c.users.filter((u) => u.outcome === outcome).length, outcome, label]).filter(([n]) => n)
-  .map(([n, outcome, label]) => badge(String(outcome), `${n} ${String(label).toLowerCase()}`)).join(" ");
+/** The clicks and fields of one side of a line. @param {string} name @param {import("../runner/measure.js").ActionTime[]} actions */
+const clicks = (name, actions) => `<p class="how">${name}: ${actions.length ? actions.map((a) => `${a.field ? "fill" : a.name.startsWith("open ") ? "" : "click"} ${a.name}`.trim()).map(esc).join(", ") : "no click or field"}.</p>`;
+
+/** What the switch offers. After shows first. */
+const CHOICES = [{ name: "after", label: "after" }, { name: "before", label: "before" }, { name: "both", label: "side by side" }];
+const SWITCH = "Which run to show";
 
 /**
  * The compare page for 2 runs.
@@ -45,44 +46,35 @@ const tally = (c) => Object.entries(OUTCOMES).map(([outcome, label]) => [c.users
  */
 export function comparePage(c, links) {
   const { run } = c.after;
-  const planted = typeof run.tags?.planted === "string" ? `<section class="problems cmp-callout"><p><b>Planted for a demo.</b> ${esc(run.tags.planted)}</p></section>` : "";
-  const pairs = c.steps.map((pair) => {
-    const same = pair.measured && !pair.items.length;
-    const shot = (/** @type {string} */ side, /** @type {string | undefined} */ src) => `<figure data-side="${side}"><figcaption class="line-kind">${side}</figcaption>${src ? `<img src="${esc(src)}" alt="The screen after step ${pair.n}, ${side}">` : `<p class="empty">The run ${side} has no screenshot for this step.</p>`}</figure>`;
-    const file = (/** @type {Side} */ side) => screenshotFile(side.run.steps[pair.n - 1]?.screenshots?.[0]);
-    const column = (/** @type {string} */ name, /** @type {typeof pair.before} */ { actions }) => `<div class="cmp-side"><p class="line-kind">${name}</p>
-      ${actions.length ? `<ol class="cmp-actions">${actions.map((a) => `<li>${a.field ? "fill" : a.name.startsWith("open ") ? "" : "click"} ${esc(a.name)}${typeof a.ms === "number" && !a.field ? ` <span class="how">${esc(a.ms)} ms</span>` : ""}</li>`).join("")}</ol>` : '<p class="how">No click or field.</p>'}</div>`;
-    const head = `<p class="line-kind">Step ${pair.n} · ${pair.isCheck ? "Check" : "Action"}${pair.by ? ` · ${esc(roleName(pair.by))}` : ""} · ${badge(pair.state)}${same ? " · same as before" : ""}</p><h2>${esc(pair.text)}</h2>`;
-    const body = `${pair.before.actions.length || pair.after.actions.length ? `<div class="cmp-cols">${column("before", pair.before)}${column("after", pair.after)}</div>` : ""}
-      <div class="cmp-flip">${tabs(`Which screen at step ${pair.n}`, CHOICES)}
-        <div class="cmp-frame">${shot("before", links.before(file(c.before)))}${shot("after", links.after(file(c.after)))}</div></div>
-      ${pair.items.length ? `<ul class="findings">${pair.items.map(itemHtml).join("")}</ul>` : ""}`;
-    // A measured step with nothing different is folded, so the steps that differ stand out.
-    return same ? `<details class="cmp-step" id="step-${pair.n}"><summary>${head}</summary>${body}</details>` : `<section class="cmp-step" id="step-${pair.n}">${head}${body}</section>`;
+  const steps = c.steps.map((pair) => {
+    const shot = (/** @type {"before" | "after"} */ side) => {
+      const src = links[side](screenshotFile(c[side].run.steps[pair.n - 1]?.screenshots?.[0]));
+      return `<figure data-side="${side}"><figcaption class="line-kind">${side}</figcaption>${src ? `<img src="${esc(src)}" alt="The screen at step ${pair.n}, ${side}">` : `<p class="empty">The run ${side} has no screenshot for this step.</p>`}</figure>`;
+    };
+    const figures = `<div class="sides">${shot("before")}${shot("after")}</div>`;
+    const card = pair.measured
+      ? `${pair.items.map(said).join("")}${clicks("Before", pair.before.actions)}${clicks("After", pair.after.actions)}`
+      : '<p class="how">Not measured in both runs.</p>';
+    const kind = pair.items.some((item) => item.kind === "worse") ? "worse" : pair.items.length ? "changed" : "same";
+    const step = c.after.run.steps[pair.n - 1];
+    return { n: pair.n, text: pair.text, isCheck: pair.isCheck, by: pair.by, state: pair.measured ? kind : step && stepState(step), label: pair.measured ? OUTCOMES[kind] : undefined,
+      card: `${card}<noscript>${figures}</noscript>`, shot: `${figures}<p class="caption">Step ${pair.n}: ${esc(pair.text)}</p>` };
   });
-  const whole = c.items.filter((item) => item.step === undefined);
-  const sides = /** @type {Array<[string, Side]>} */ ([["before", c.before], ["after", c.after]]);
-  const calls = whole.length ? `<section class="cmp-step"><p class="line-kind">The whole run · Agent</p><h2>The agent's tool calls</h2>
-    <div class="cmp-cols">${sides.map(([name, side]) => `<div class="cmp-side"><p class="line-kind">${name}</p><ol class="cmp-actions">${[...side.calls.values()].flat().map((call) => `<li>${esc(call.tool)} <span class="${call.error ? "error" : "how"}">${call.error ? "error" : call.ms === undefined ? "" : esc(seconds(call.ms))}</span></li>`).join("")}</ol></div>`).join("")}</div>
-    <ul class="findings">${whole.map(itemHtml).join("")}</ul></section>` : "";
-  const checks = run.steps.filter(isCheck);
-  const differ = c.steps.filter((pair) => pair.items.length).length;
-  const measured = c.steps.some((pair) => pair.measured);
+  const worse = c.items.filter((item) => item.kind === "worse").length;
+  const found = c.steps.some((pair) => pair.measured) || c.items.length ? (worse ? `Got worse ${worse}` : `Changes ${c.items.length}`) : "Findings";
+  const users = `<section class="start" aria-label="Each user"><h2>Each user</h2><ul class="findings">${c.users.map((u) => `<li><p class="says">${badge(u.outcome, OUTCOMES[u.outcome])} ${esc(roleName(u.user))}</p><p>${esc(u.says)}</p></li>`).join("")}</ul>
+    ${c.why ? `<p class="how">${esc(c.why)}</p>` : ""}${c.items.filter((item) => item.step === undefined).map(said).join("")}</section>`;
+  const details = ["before", "after"].map((side) => `<section class="start"><h2>${side}</h2>${runDetails(/** @type {any} */ (c[/** @type {"before" | "after"} */ (side)].run))}</section>`).join("");
+  const tally = Object.entries(OUTCOMES).map(([outcome, label]) => [c.users.filter((u) => u.outcome === outcome).length, outcome, label]).filter(([n]) => n)
+    .map(([n, outcome, label]) => badge(String(outcome), `${n} ${String(label).toLowerCase()}`)).join(" ");
   const name = `${runTitle(links.shown ?? run)}${run.journey.case ? ` (${run.journey.case})` : ""}`;
-  const facts = [tested(c.before, "before"), tested(c.after, "after")];
-  return layout(`${name}: before and after`, `<section class="strip cmp-strip">
-      <p class="verdict-row">${tally(c)}</p>
-      <h1>${esc(links.shown?.promise ?? name)}</h1>
-      <ul class="facts cmp-runs">${facts.map((fact) => `<li>${esc(fact)}</li>`).join("")}</ul>
-    </section>
-    <div class="cmp-body">${planted}${c.why ? `<section class="problems cmp-callout"><p><b>Not compared.</b> ${esc(c.why)}</p></section>` : ""}
-    <div class="rows">${userRows(c)}</div>
-    ${pairs.length > 1 ? `<div class="cmp-all"><span class="line-kind">Every step</span>${tabs("Which screen in every step", CHOICES)}</div>` : ""}
-    <p class="how cmp-note">${c.why ? "" : measured ? `${differ} of ${count(c.steps.length, "step")} differ from before. ${c.same} measured the same and ${c.same === 1 ? "is" : "are"} folded. ` : "The 2 runs were not both measured, so only the screenshots are shown. "}${checks.filter((s) => s.verdict === "passed").length} of ${count(checks.length, "check")} passed after. A change that makes a user's work harder never fails a check.</p>
-    ${pairs.join("")}${calls}${PRIVATE}</div>${pairs.length ? `<script>${FLIP_SCRIPT}</script>` : ""}`, [{ text: "Compare" }, { text: name }]);
+  const open = c.steps.find((pair) => pair.items.some((item) => item.kind === "worse")) ?? c.steps.find((pair) => pair.items.length) ?? c.steps[0];
+  return layout(name, `${stripHtml(tally, checkSummary(/** @type {any} */ (run)), [tested(c.before, "before"), tested(c.after, "after")], links.shown?.promise ?? name)}
+     ${tabs(SWITCH, CHOICES)}
+     ${runPlayerHtml({ steps, videos: [], openAt: open?.n ?? 1, stills: true, panels: [{ name: "found", label: found, html: users }, { name: "details", label: "Run details", html: details }] })}
+     <script>${RUN_PLAYER_SCRIPT}</script><script>${SWITCH_SCRIPT}</script>`,
+    [{ text: "Compare" }, { text: name }, { text: "before and after" }], true);
 }
-
-const PRIVATE = '<p class="how cmp-note">This page is a file on your machine. Nobody else sees it until you put it somewhere.</p>';
 
 /**
  * Write the compare page for 2 run folders into a new folder, with the screenshots it shows
@@ -109,44 +101,29 @@ export function writeComparePage(before, after, out) {
   return page;
 }
 
-/** One measured change, in words. @param {import("./compare.js").Item} item */
-const itemHtml = (item) => `<li><p class="says">${badge(item.kind, OUTCOMES[item.kind])} ${esc(item.says)}</p></li>`;
-
-/** The choices of a screen switch. After shows first. */
-const CHOICES = [{ name: "after", label: "after" }, { name: "before", label: "before" }, { name: "both", label: "side by side" }];
-
 /**
- * The switch between the screen after, the screen before and side by side.
- * Without it, a page shows both, before first. With it, one is shown in the box the two
- * share, or both next to each other. After is shown first. An arrow key on a switch
- * steps through its choices. The switch at the top sets every step's.
+ * The switch between after, before and side by side, for the whole page. It sets
+ * which figures the stage shows. Without it, both show, each labelled. A click or
+ * the left and right arrow keys choose.
  */
-const FLIP_SCRIPT = `const flips = [...document.querySelectorAll(".cmp-flip")];
-const choose = (box, side, focus) => {
-  for (const tab of box.querySelectorAll(".tab")) {
-    const on = tab.dataset.tab === side;
-    tab.setAttribute("aria-selected", String(on));
-    tab.tabIndex = on ? 0 : -1;
-    if (on && focus) tab.focus();
-  }
-};
-const show = (flip, side, focus) => {
-  choose(flip, side, focus);
-  flip.classList.toggle("both", side === "both");
-  flip.querySelector(".cmp-frame").classList.toggle("cmp-cols", side === "both");
-  for (const figure of flip.querySelectorAll("figure")) figure.classList.toggle("shown", figure.dataset.side === side);
-};
-const wire = (box, pick) => {
-  box.classList.add("on");
-  pick("after");
-  box.addEventListener("click", (e) => { const tab = e.target.closest(".tab"); if (tab) pick(tab.dataset.tab); });
+const SWITCH_SCRIPT = `{
+  const player = document.querySelector(".run-player"), box = document.querySelector('.tabs[aria-label="${SWITCH}"]');
+  const show = (side, focus) => {
+    player.dataset.side = side;
+    for (const tab of box.querySelectorAll(".tab")) {
+      const on = tab.dataset.tab === side;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (on && focus) tab.focus();
+    }
+  };
+  box.addEventListener("click", (e) => { const tab = e.target.closest(".tab"); if (tab) show(tab.dataset.tab); });
   box.addEventListener("keydown", (e) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
     const tabs = [...box.querySelectorAll(".tab")];
-    pick(tabs[(tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") + step + tabs.length) % tabs.length].dataset.tab, true);
+    show(tabs[(tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") + step + tabs.length) % tabs.length].dataset.tab, true);
   });
-};
-for (const flip of flips) wire(flip, (side, focus) => show(flip, side, focus));
-for (const all of document.querySelectorAll(".cmp-all")) wire(all, (side, focus) => { choose(all, side, focus); for (const flip of flips) show(flip, side); });`;
+  show("after");
+}`;

@@ -229,7 +229,7 @@ function indexMeta(run) {
 }
 
 /** @param {ShownRun} run */
-function checkSummary(run) {
+export function checkSummary(run) {
   const checks = run.steps.filter(isCheck);
   if (!checks.length) return "No checks recorded.";
   const passed = checks.filter((step) => step.verdict === "passed").length;
@@ -245,7 +245,7 @@ function checkSummary(run) {
 }
 
 /** @param {ShownRun} run */
-function runDetails(run) {
+export function runDetails(run) {
   const people = new Set([...Object.keys(run.users ?? {}), ...Object.keys(run.played_by ?? {})]);
   const rows = [
     ["Started", when(run.started_at)],
@@ -294,16 +294,24 @@ export function runPage(run, journey, id, folder, assets) {
   const panels = [{ name: "findings", label: reviewCountText(run) || "Findings", html: findingsSection(run) + reviewsSection(run) }, ...(details ? [{ name: "details", label: "Run details", html: details }] : [])];
   return layout(
     title(run),
-    `<section class="strip">
-       <p class="verdict-row">${badge(run.result)} <span class="summary">${checkSummary(run)}</span> <span class="facts">${facts.map(esc).join(" · ")}</span></p>
-       <h1>${esc(run.promise ?? title(run))}</h1>
-     </section>
+    `${stripHtml(badge(run.result), checkSummary(run), /** @type {string[]} */ (facts), run.promise ?? title(run))}
      ${run.problems?.length ? `<section class="problems"><p><b>This run file breaks the rules.</b> What is shown below is what the rules allow, not what the file claims.</p><ul>${run.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
      ${steps.length ? runPlayerHtml({ steps, videos, openAt, panels, log: session ? sessionHtml(session, run.steps, kept) : "" }) : `<p class="empty">This run has no steps.</p>${panels.map((p) => p.html).join("")}`}
      <script>${RUN_PLAYER_SCRIPT}</script>`,
     [{ text: "All runs", href: assets ? "../../../index.html" : "/" }, { text: title(run) }, ...(run.started_at ? [{ text: when(run.started_at) }] : [])],
     true,
   );
+}
+
+/**
+ * The strip at the top of a run page: the verdict, a summary, facts, and the promise.
+ * @param {string} verdict as HTML @param {string} summary @param {string[]} facts @param {string} heading
+ */
+export function stripHtml(verdict, summary, facts, heading) {
+  return `<section class="strip">
+       <p class="verdict-row">${verdict} <span class="summary">${summary}</span> <span class="facts">${facts.map(esc).join(" · ")}</span></p>
+       <h1>${esc(heading)}</h1>
+     </section>`;
 }
 
 /**

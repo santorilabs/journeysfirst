@@ -1,5 +1,6 @@
 export type Comparison = import("./compare.js").Comparison;
 export type Side = import("./compare.js").Side;
+export type Item = import("./compare.js").Item;
 export type Links = {
     before: (name: string | undefined) => string | undefined;
     after: (name: string | undefined) => string | undefined;

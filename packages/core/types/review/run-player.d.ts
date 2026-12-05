@@ -3,6 +3,7 @@ export type PlayerStep = {
     text: string;
     isCheck: boolean;
     state?: string;
+    label?: string;
     by?: string;
     at?: number;
     card: string;
@@ -21,22 +22,24 @@ export type SidePanel = {
 };
 /**
  * One step as the player shows it.
- * @typedef {{n: number, text: string, isCheck: boolean, state?: string, by?: string,
+ * @typedef {{n: number, text: string, isCheck: boolean, state?: string, label?: string, by?: string,
  *   at?: number, card: string, shot?: string}} PlayerStep at: seconds into the video of `by`. card: the step's details, as HTML.
- *   shot: the step's screenshots, as HTML, when the step is in no video.
+ *   shot: the step's screenshots, as HTML, when the step is in no video. label: its status in words, for a state that is not a verdict.
  * @typedef {{user: string, src: string, captions?: string, holds?: import("./player.js").Hold[]}} PlayerVideo
  * @typedef {{name: string, label: string, html: string}} SidePanel one more tab beside the steps
  */
 /**
- * @param {{steps: PlayerStep[], videos: PlayerVideo[], openAt: number, panels?: SidePanel[], log?: string}} options
- *   log: what takes the videos' place in a run that has none, as HTML.
+ * @param {{steps: PlayerStep[], videos: PlayerVideo[], openAt: number, panels?: SidePanel[], log?: string, stills?: boolean}} options
+ *   log: what takes the videos' place in a run that has none, as HTML. stills: the steps are told in screenshots only,
+ *   so every step is a mark on one track under them, and every step's details show until a script picks one.
  */
-export declare function runPlayerHtml({ steps, videos, openAt, panels, log }: {
+export declare function runPlayerHtml({ steps, videos, openAt, panels, log, stills }: {
     steps: PlayerStep[];
     videos: PlayerVideo[];
     openAt: number;
     panels?: SidePanel[];
     log?: string;
+    stills?: boolean;
 }): string;
 /** A user's name as a page shows it, like Viewer. @param {string} user */
 export declare const roleName: (user: string) => string;

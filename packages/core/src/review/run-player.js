@@ -13,18 +13,19 @@ import { panel, tabs } from "./primitives.js";
 
 /**
  * One step as the player shows it.
- * @typedef {{n: number, text: string, isCheck: boolean, state?: string, by?: string,
+ * @typedef {{n: number, text: string, isCheck: boolean, state?: string, label?: string, by?: string,
  *   at?: number, card: string, shot?: string}} PlayerStep at: seconds into the video of `by`. card: the step's details, as HTML.
- *   shot: the step's screenshots, as HTML, when the step is in no video.
+ *   shot: the step's screenshots, as HTML, when the step is in no video. label: its status in words, for a state that is not a verdict.
  * @typedef {{user: string, src: string, captions?: string, holds?: import("./player.js").Hold[]}} PlayerVideo
  * @typedef {{name: string, label: string, html: string}} SidePanel one more tab beside the steps
  */
 
 /**
- * @param {{steps: PlayerStep[], videos: PlayerVideo[], openAt: number, panels?: SidePanel[], log?: string}} options
- *   log: what takes the videos' place in a run that has none, as HTML.
+ * @param {{steps: PlayerStep[], videos: PlayerVideo[], openAt: number, panels?: SidePanel[], log?: string, stills?: boolean}} options
+ *   log: what takes the videos' place in a run that has none, as HTML. stills: the steps are told in screenshots only,
+ *   so every step is a mark on one track under them, and every step's details show until a script picks one.
  */
-export function runPlayerHtml({ steps, videos, openAt, panels = [], log = "" }) {
+export function runPlayerHtml({ steps, videos, openAt, panels = [], log = "", stills = false }) {
   const open = steps.find((s) => s.n === openAt) ?? steps[steps.length - 1];
   const shown = (open?.by && videos.some((v) => v.user === open.by) ? open.by : videos[0]?.user) ?? "";
   const multipleRoles = new Set(steps.map((s) => s.by).filter(Boolean)).size > 1;
@@ -48,17 +49,18 @@ export function runPlayerHtml({ steps, videos, openAt, panels = [], log = "" }) 
     .join("");
   // A step that is in no video shows its screenshot where the video would be.
   const shots = steps.filter((s) => s.shot).map((s) => `<div class="shot" data-step="${s.n}"${s.n === open?.n ? "" : " hidden"}>${s.shot}</div>`).join("");
+  const track = stills ? `<div class="track" role="group" aria-label="Steps">${steps.map((s, i) => `<button type="button" class="tick ${tone(s)}${s.isCheck ? "" : " dot"}" data-step="${s.n}" style="left:${((i + 0.5) * 100) / steps.length}%" aria-label="Step ${s.n}">${s.isCheck ? s.n : ""}</button>`).join("")}</div>` : "";
   const lines = steps
     .map((s) => `<li${s.isCheck ? ' class="check"' : ""}><button type="button" class="line" data-step="${s.n}"${s.by && s.at !== undefined && videos.some((v) => v.user === s.by) ? ` data-user="${esc(s.by)}" data-at="${s.at}"` : ""}${s.n === open?.n ? ' aria-current="step"' : ""}>
         <span class="n">${s.n}</span>
         <span class="text"><span class="line-kind">${s.isCheck ? "Check" : "Action"}${multipleRoles && s.by ? ` · ${esc(roleName(s.by))}` : ""}</span>${esc(s.text)}</span>
         <span class="end"><span class="step-status ${statusTone(s)}">${esc(statusLabel(s))}</span>${showTimes && s.at !== undefined ? `<span class="how">${clock(s.at)}</span>` : ""}</span>
       </button>
-      <section class="step-card" data-step="${s.n}" aria-label="Step ${s.n}"${s.n === open?.n ? "" : " hidden"}>${s.card}</section></li>`)
+      <section class="step-card" data-step="${s.n}" aria-label="Step ${s.n}"${s.n === open?.n || stills ? "" : " hidden"}>${s.card}</section></li>`)
     .join("");
   const checks = steps.filter((s) => s.isCheck).length;
   return `<section class="run-player" aria-label="The run" data-open="${open?.n ?? ""}" id="steps">
-    ${log || `<div class="rp-main">${users}${screens}${shots}</div>`}
+    ${log || `<div class="rp-main">${users}${screens}${shots}${track}</div>`}
     <aside class="steps-panel tabbed">
       ${tabs("What to show beside the run", [{ name: "steps", label: `Steps ${steps.length}` }, ...(checks && checks < steps.length ? [{ name: "checks", label: `Checks ${checks}` }] : []), ...panels.map((p) => ({ name: p.name, label: esc(p.label) }))])}
       ${panel("steps", `<ol class="rp-steps" aria-label="Every step">${lines}</ol>`)}
@@ -72,7 +74,7 @@ const tone = (step) => (!step.isCheck && step.state === "done" ? "plain" : statu
 /** @param {PlayerStep} step */
 const statusTone = (step) => (step.state === "passed" || step.state === "done" ? "good" : step.state === "failed" ? "bad" : "wait");
 /** @param {PlayerStep} step */
-const statusLabel = (step) => LABELS[/** @type {keyof typeof LABELS} */ (step.state)] ?? (step.isCheck ? "Not checked" : "Not run");
+const statusLabel = (step) => step.label ?? LABELS[/** @type {keyof typeof LABELS} */ (step.state)] ?? (step.isCheck ? "Not checked" : "Not run");
 /** A user's name as a page shows it, like Viewer. @param {string} user */
 export const roleName = (user) => user.charAt(0).toUpperCase() + user.slice(1);
 

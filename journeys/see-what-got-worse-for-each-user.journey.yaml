@@ -16,14 +16,17 @@ steps:
   - You open the compare page.
   - check: You see that your work got worse, and that every check still passes.
     id: you-see-got-worse
-  - check: You see the clicks before and after on the line that differs, and the screen after under them.
-    id: you-see-both-sides
-  - Flip that line's screen to before.
-  - check: You see the screen before in the same place, and the screen after again when you flip back.
+  - check: You see on the open step that the billing code is 2 clicks further, with the screen after on the stage.
+    id: you-see-what-differs
+  - Show the run before.
+  - check: You see the screen before in the same place, and the screen after again when you go back.
     id: you-flip-to-before
-  - Choose side by side for that line's screen.
+  - Show both side by side.
   - check: You see the screens before and after at once.
     id: you-see-side-by-side
+  - Choose step 2.
+  - check: You see both screens of step 2, and its card says the 2 extra clicks.
+    id: you-see-step-2
   - check: You see that the change was planted.
     id: you-see-it-was-planted
 notes: The agent reads what the compare command prints. You read the compare page. Nothing here is decided by a model.

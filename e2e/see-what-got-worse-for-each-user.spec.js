@@ -61,59 +61,70 @@ test.journey("journeys/see-what-got-worse-for-each-user.journey.yaml", { measure
     const seen = (/** @type {string} */ saw) => [{ source: "page", url: you.url(), login: "you", saw }];
 
     await journey.check("you-see-got-worse", { by: "you", caption: "Checking what the page says about you." }, async () => {
-      const row = (await you.locator(".rows .row").first().innerText().catch(() => "")).replace(/\s+/g, " ");
-      const passed = /got worse/i.test(row) && /billing code/i.test(row) && /still pass/i.test(row) && !(await you.locator(".verdict.failed, .verdict.broke").count());
-      return { passed, proof: "Read your line at the top of the compare page.", evidence: seen(row || "no line for you"), reason: "The page does not say that your work got worse while the checks pass.", caption: passed ? "you got worse, and every check still passes." : "the page does not say what got worse." };
+      const top = (await you.locator(".strip").innerText()).replace(/\s+/g, " ");
+      const line = (await you.locator('.line[data-step="1"]').innerText()).replace(/\s+/g, " ");
+      const passed = /got worse/i.test(top) && /2 of 2 checks passed/i.test(top) && /got worse/i.test(line) && !(await you.locator(".verdict.failed, .verdict.broke").count());
+      return { passed, proof: "Read the strip at the top and the line of step 1.", evidence: seen(`${top} | ${line}`), reason: "The page does not say that your work got worse while the checks pass.", caption: passed ? "you got worse, and every check still passes." : "the page does not say what got worse." };
     });
 
-    const step = you.locator(".cmp-step", { hasText: "billing code" }).last();
-    /** The screen that shows in the line's frame: whose it is, its address and its box. */
-    const showing = () => step.locator(".cmp-frame figure").evaluateAll((list) => list.filter((f) => getComputedStyle(f).visibility === "visible").map((f) => {
+    /** The screens the stage shows now: whose each is, its address and its box in the stage. */
+    const showing = () => you.locator(".shot:not([hidden]) figure").evaluateAll((list) => list.filter((f) => getComputedStyle(f).display !== "none").map((f) => {
       const img = f.querySelector("img");
-      const [box, frame] = [img?.getBoundingClientRect(), /** @type {Element} */ (f.parentElement).getBoundingClientRect()];
-      // Where the screen sits in its frame, so a page that scrolled does not read as a screen that moved.
-      return { side: f.dataset.side, src: img?.getAttribute("src") ?? "", box: box ? [box.left - frame.left, box.top - frame.top, box.width].map(Math.round) : [] };
+      const [box, stage] = [img?.getBoundingClientRect(), /** @type {Element} */ (f.closest(".rp-main")).getBoundingClientRect()];
+      return { side: f.dataset.side, src: img?.getAttribute("src") ?? "", box: box ? [box.left - stage.left, box.top - stage.top, box.width].map(Math.round) : [] };
     }));
+    const card = (/** @type {number} */ n) => you.locator(`.step-card[data-step="${n}"]`);
 
-    await journey.check("you-see-both-sides", { by: "you", caption: "Checking the line that differs." }, async () => {
-      const clicks = await step.locator(".cmp-side").evaluateAll((list) => list.map((side) => side.querySelectorAll(".cmp-actions li").length));
+    await journey.check("you-see-what-differs", { by: "you", caption: "Checking the open step." }, async () => {
+      const said = (await card(1).innerText()).replace(/\s+/g, " ");
       const shown = await showing();
-      const wide = shown.length === 1 && shown[0].side === "after" && shown[0].box[2] > (await step.evaluate((e) => e.getBoundingClientRect().width)) * 0.9;
-      const passed = wide && clicks.length === 2 && clicks[1] - clicks[0] === 2 && /same/i.test(await you.locator("main").innerText());
-      if (passed) await step.scrollIntoViewIfNeeded();
-      return { passed, proof: "Read the clicks on each side of the line where you see the billing code, and the screen under them.", evidence: seen(`before ${clicks[0] ?? "no"} clicks, after ${clicks[1] ?? "no"} clicks, ${wide ? "the screen after at full width" : "no full-width screen after"}`), reason: "The page does not show the extra clicks and the screen after.", caption: passed ? "after takes 2 more clicks, and its screen is under them." : "the clicks or the screen are not there." };
+      const passed = /billing code/i.test(said) && /2 clicks later/.test(said) && shown.length === 1 && shown[0].side === "after";
+      return { passed, proof: "Read the card of the open step and looked at the stage.", evidence: seen(`${said} | stage: ${shown.map((s) => s.side).join(", ") || "nothing"}`), reason: "The open step does not say the billing code is 2 clicks further, with the screen after on the stage.", caption: passed ? "the billing code is 2 clicks further, and the stage shows after." : "the open step does not say what differs." };
     });
 
-    const before = (await showing())[0];
+    const after = (await showing())[0];
+    const sides = you.getByRole("tablist", { name: "Which run to show" });
     /** @type {Awaited<ReturnType<typeof showing>>} */
     let flipped = [];
-    await journey.step("Flip that line's screen to before.", { by: "you", caption: "You flip the screen to before." }, async () => {
-      await step.locator('.tab[data-tab="before"]').click();
+    await journey.step("Show the run before.", { by: "you", caption: "You show the run before." }, async () => {
+      await sides.getByRole("tab", { name: "before" }).click();
       flipped = await showing();
     });
 
     await journey.check("you-flip-to-before", { by: "you", caption: "Checking that the screen flips in place." }, async () => {
-      await step.getByRole("tab", { selected: true }).press("ArrowLeft");
+      await sides.getByRole("tab", { selected: true }).press("ArrowLeft");
       const back = await showing();
-      const inPlace = flipped.length === 1 && flipped[0].side === "before" && flipped[0].src !== before?.src && String(flipped[0].box) === String(before?.box);
-      const passed = inPlace && back.length === 1 && back[0].src === before?.src;
-      return { passed, proof: "Flipped the line's screen to before with a click, and back with an arrow key.", evidence: seen(`the screen before ${inPlace ? "in the same place" : "not in the same place"}, then ${back[0]?.side === "after" ? "the screen after again" : "no screen after"}`), reason: "The screen does not flip to before in place and back.", caption: passed ? "the screen before shows in the same place, then the screen after again." : "the screen does not flip in place." };
+      const inPlace = flipped.length === 1 && flipped[0].side === "before" && flipped[0].src !== after?.src && String(flipped[0].box) === String(after?.box);
+      const passed = inPlace && back.length === 1 && back[0].src === after?.src;
+      return { passed, proof: "Chose before with a click, and went back with an arrow key.", evidence: seen(`the screen before ${inPlace ? "in the same place" : "not in the same place"}, then ${back[0]?.side === "after" ? "the screen after again" : "no screen after"}`), reason: "The screen does not flip to before in place and back.", caption: passed ? "the screen before shows in the same place, then the screen after again." : "the screen does not flip in place." };
     });
 
-    await journey.step("Choose side by side for that line's screen.", { by: "you", caption: "You choose side by side." }, async () => {
-      await step.locator('.tab[data-tab="both"]').click();
+    await journey.step("Show both side by side.", { by: "you", caption: "You choose side by side." }, async () => {
+      await sides.getByRole("tab", { name: "side by side" }).click();
     });
 
     await journey.check("you-see-side-by-side", { by: "you", caption: "Checking that both screens show at once." }, async () => {
       const shown = await showing();
       const passed = shown.length === 2 && shown[0].side === "before" && shown[1].side === "after" && shown[0].src !== shown[1].src && shown[0].box[2] === shown[1].box[2];
-      return { passed, proof: "Chose side by side on the line's switch and looked at its frame.", evidence: seen(`${shown.length} screens showing: ${shown.map((s) => s.side).join(", ") || "none"}`), reason: "The page does not show the screens before and after at once.", caption: passed ? "the screens before and after show at once, at the same size." : "the two screens do not show at once." };
+      return { passed, proof: "Chose side by side and looked at the stage.", evidence: seen(`${shown.length} screens showing: ${shown.map((s) => s.side).join(", ") || "none"}`), reason: "The page does not show the screens before and after at once.", caption: passed ? "the screens before and after show at once, at the same size." : "the two screens do not show at once." };
+    });
+
+    await journey.step("Choose step 2.", { by: "you", caption: "You choose step 2." }, async () => {
+      await you.locator('.line[data-step="2"]').click();
+    });
+
+    await journey.check("you-see-step-2", { by: "you", caption: "Checking that the page moved to step 2." }, async () => {
+      const shown = await showing();
+      const said = (await card(2).innerText()).replace(/\s+/g, " ");
+      const passed = shown.length === 2 && shown.every((s) => /step-2\.png$/.test(s.src)) && /2 clicks/.test(said) && /Details, click Billing/.test(said);
+      return { passed, proof: "Chose step 2 in the list, then looked at the stage and the card.", evidence: seen(`${shown.map((s) => s.src).join(", ")} | ${said}`), reason: "The stage or the card did not move to step 2.", caption: passed ? "both screens of step 2 show, and its card says the 2 extra clicks." : "the page did not move to step 2." };
     });
 
     await journey.check("you-see-it-was-planted", { by: "you", caption: "Checking that the page says the change was planted." }, async () => {
-      const shown = await you.locator("main").innerText();
+      await you.locator(".steps-panel").getByRole("tab", { name: "Run details" }).click();
+      const shown = await you.locator('.panel[data-panel="details"]').innerText();
       const passed = /planted/i.test(shown);
-      return { passed, proof: "Read the note at the top of the compare page.", evidence: seen(passed ? "the page says the change was planted" : "no word that it was planted"), reason: "The page does not say the change was planted.", caption: passed ? "the page says the change was planted." : "the page does not say it was planted." };
+      return { passed, proof: "Read the run details of both runs.", evidence: seen(passed ? "the run after says the change was planted" : "no word that it was planted"), reason: "The page does not say the change was planted.", caption: passed ? "the page says the change was planted." : "the page does not say it was planted." };
     });
   } finally {
     markTime("see-what-got-worse-for-each-user pass", Date.now() - started);
