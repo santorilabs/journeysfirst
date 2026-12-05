@@ -40,6 +40,9 @@ a.row:hover{background:var(--chalk)}
 .start .findings{list-style:none;padding:0;margin:var(--s-xs) 0 var(--s-sm)}.findings li{padding:var(--s-sm) 0;border-top:1px solid var(--line)}.findings li:first-child{border-top:0}
 .reported{border-top:1px solid var(--line);margin-top:var(--s-md);padding-top:var(--s-xs)}.reported-user{padding:var(--s-xs) 0}.reported-user p{margin:var(--s-xs) 0}.reported code{font:var(--label);word-break:break-all}
 .findings p{margin:var(--s-xs) 0}.findings .says{font-weight:500}.findings a{color:var(--text-3)}
+/* The compare page's stage: the screen before, after, or both side by side. With no choice made, both show, each labelled. */
+.shot .sides{flex:1;min-height:0;display:grid;grid-auto-rows:minmax(0,1fr);gap:var(--s-md)}.shot figure{margin:0;min-height:0;display:flex;flex-direction:column;gap:var(--s-sm)}.shot figure img{object-position:top}
+.run-player[data-side="both"] .sides{grid-template-columns:repeat(2,minmax(0,1fr))}.run-player[data-side="after"] .sides>[data-side="before"],.run-player[data-side="before"] .sides>[data-side="after"],.run-player:is([data-side="after"],[data-side="before"]) .sides figcaption{display:none}
 /* A window no wider than the frame has no room for its side rules or corner marks. */
 @media(max-width:81rem){.frame{border-left:0;border-right:0}.bar::before,.bar::after,.foot::before,.foot::after{display:none}}
 @media(max-width:54em){

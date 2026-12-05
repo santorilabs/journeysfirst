@@ -88,6 +88,10 @@ export declare function forDisplay(raw: any): ShownRun;
 export declare function fromLegacy(run: any): ShownRun;
 /** @param {RunEntry[]} runs @param {(journey: string, id: string) => string} runUrl */
 export declare function indexPage(runs: RunEntry[], runUrl?: (journey: string, id: string) => string): string;
+/** @param {ShownRun} run */
+export declare function checkSummary(run: ShownRun): string;
+/** @param {ShownRun} run */
+export declare function runDetails(run: ShownRun): string;
 /**
  * @param {ShownRun} run
  * @param {string} journey
@@ -100,3 +104,18 @@ export declare function runPage(run: ShownRun, journey: string, id: string, fold
     captions: (name: string) => string | undefined;
     includeTranscripts?: boolean;
 }): string;
+/**
+ * The strip at the top of a run page: the verdict, a summary, facts, and the promise.
+ * @param {string} verdict as HTML @param {string} summary @param {string[]} facts @param {string} heading
+ */
+export declare function stripHtml(verdict: string, summary: string, facts: string[], heading: string): string;
+/**
+ * @param {string} heading
+ * @param {string} body
+ * @param {Array<{text: string, href?: string}>} path where this page is, for the header bar. The last one is this page.
+ * @param {boolean} [fit] the page fills one screen and its panels scroll, where a page otherwise scrolls as a whole
+ */
+export declare function layout(heading: string, body: string, path: Array<{
+    text: string;
+    href?: string;
+}>, fit?: boolean): string;

@@ -4,6 +4,7 @@
 // journeysfirst measured <run folder>                             what the run's measure files say, for a review
 // journeysfirst add-findings <run folder> <findings file>        write a review's findings into a run
 // journeysfirst add-review <run folder> --on <id> --by <who> --says <words>   record a person's call on a check or a finding
+// journeysfirst compare <run before> <run after> [--out <new folder>]   what each user lost or pays for between 2 runs
 // journeysfirst review [dir] [--port n] [--host h] [--out dir]   browse or export the review UI
 // journeysfirst run <journey> --agent "<command>"                  run your own agent on a fresh project copy and save a run
 // journeysfirst publish <run folder> [--to url] [--journey file]   publish a run (token from JOURNEYSFIRST_TOKEN)
@@ -21,6 +22,8 @@ import { publishRun } from "../src/publish/publish.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addFindings, addReview, findJourney, newestRunFolder, readRunFolder, readRunJson } from "../src/format/run-folder.js";
+import { compareFolders, compareReport } from "../src/review/compare.js";
+import { writeComparePage } from "../src/review/compare-page.js";
 import { measuredReport } from "../src/review/measured.js";
 import { summaryMarkdown, writeReport } from "../src/review/report.js";
 import { serveReview } from "../src/review/review.js";
@@ -51,6 +54,13 @@ const USAGE = `Usage:
       Nothing else in the run changes: a finding never changes a verdict or the result. Do it before publish.
   journeysfirst add-review <run folder> --on <check or finding id> --by <person> --says "<their words>"
       Records a person's call in the run's reviews. It never changes a verdict or the result. Do it before publish.
+  journeysfirst compare <run before> <run after> [--markdown] [--out <new folder>]
+      Compares 2 run folders of the same journey and case. You choose both runs. It writes nothing into them.
+      Prints one line for each user: broke, got worse, not verified, not compared, changed or same.
+      Broke and not verified come from the checks. The rest come only from what both runs measured.
+      Got worse is a control gone from a screen or further away, more clicks or fields, a click or tool call that crosses 1 second, or a new tool error.
+      A run of a different journey version is not compared. --markdown prints a table for a pull request.
+      --out writes a page with each step's screenshots from both runs into a new folder. Open its index.html from disk.
   journeysfirst review [runs folder] [--port <n>] [--host <address>]   (default port 4400, or PORT; host 127.0.0.1)
   journeysfirst review [runs folder] --out <new folder> [--include-transcripts]
       Export a static review. Check the pages and recordings for private data before hosting the folder.
@@ -190,6 +200,16 @@ if (command === "run") {
 } else if (command === "measured" && positional.length === 1) {
   try {
     console.log(measuredReport(positional[0]));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+} else if (command === "compare" && positional.length === 2) {
+  try {
+    const [before, after] = positional;
+    if (flags.out !== undefined && (typeof flags.out !== "string" || !flags.out)) throw new Error("Give --out the name of a new folder.");
+    console.log(compareReport(compareFolders(before, after), { markdown: flags.markdown === true }));
+    if (flags.out) console.log(`Wrote the compare page to ${writeComparePage(before, after, flags.out)}. Check it for private data before sharing.`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

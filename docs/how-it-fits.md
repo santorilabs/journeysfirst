@@ -33,6 +33,8 @@ packages/core/
  captions.js                                         player.js
  measure.js                                          run-player.js
                                                      measured.js
+                                                     compare.js
+                                                     compare-page.js
                                                      tool-calls.js
                                                      video-lines.js
         │                       │                          │
@@ -132,6 +134,8 @@ Files, in `src/review/`:
 - `export.js`: `journeysfirst review <runs folder> --out <new folder>` writes the same index and run pages with relative links. Open `index.html` or host the folder on GitHub Pages or another static host. The export includes the screenshots, videos, and captions the pages use. It leaves out raw run files, traces, and other attachments. Add `--include-transcripts` to include the transcript text in the pages after checking it for private data. Check the exported pages and recordings before posting them.
 - `report.js`: `writeReport` writes `report.html` into a run folder, and `summaryMarkdown` is the pull request summary. Neither copies a video or a trace.
 - `measured.js`: `measuredReport`, what a run's `measure-<step>.txt` files show against the earlier reviewed run. The `journey-review` skill has the criteria. This file settles only the ones a number can.
+- `compare.js`: `journeysfirst compare <run before> <run after>`. The caller names both runs, of the same journey and case. `compareRuns` gives each user one outcome: broke, got worse, not verified, not compared, changed or same. Broke and not verified come from the checks. The rest come only from what both runs measured: got worse is a control gone from a screen or further away, more clicks or fields, a click or tool call that crosses 1 second, or a new tool error. A different journey version, or nothing measured, is not compared. It writes nothing into either run.
+- `compare-page.js`: `compare --out <new folder>` writes the run page, given 2 runs, with the screenshots it shows. One switch under the strip shows the screen after, the screen before, or both side by side, in the run player. Each line says got worse, changed or same when both runs measured it, and its card says what differs. The third tab has one sentence for each user.
 - `tool-calls.js`: the tool calls an agent made through an MCP proxy, read from a run's transcripts. Each call's start and wait, the errors and whether the agent recovered, and the average of earlier passed runs. `measured.js` prints them.
 - `session.js`: an agent's saved session as rows on the run page, where the video would be: what it said, each command and each tool call, under the step each was done for. The files the run kept are tabs beside it.
 - `run-player.js`: the run player on the review page: one user's video at a time, a switch between users, and each step as a mark on the timeline.
@@ -154,7 +158,7 @@ Files, in `src/shared/`. None of them imports another source file.
 
 ### The rest
 
-- `bin/journeysfirst.js`: the CLI (`validate`, `validate-run`, `merge-check`, `measured`, `add-findings`, `add-review`, `review`, `capture`, `mcp-proxy`, `report`, `summary`, `publish`, `dev-server`, `doctor`, `init`, `upgrade`, `--version`). It uses the runner for terminal and MCP capture. Playwright uses the runner for browser journeys.
+- `bin/journeysfirst.js`: the CLI (`validate`, `validate-run`, `merge-check`, `measured`, `compare`, `add-findings`, `add-review`, `review`, `capture`, `mcp-proxy`, `report`, `summary`, `publish`, `dev-server`, `doctor`, `init`, `upgrade`, `--version`). It uses the runner for terminal and MCP capture. Playwright uses the runner for browser journeys.
 - `prepack` copies `skills/`, `spec/` and `docs/` from the repo root into this package, and `postpack` removes the copies. An install then has them at `node_modules/journeysfirst/spec` and `node_modules/journeysfirst/docs`.
 - `src/doctor.js`: `doctor`. Checks Node, Playwright, Chromium, the Playwright config, whether `baseURL` answers, and each journey file. The CLI is the only caller.
 - `src/setup.js`: `init` and `upgrade`. They copy the skills, add `playwright.config.js` when there is none, ignore `journey-runs/`, and add the upgrade workflow. Only `init --agent-instructions` adds the proposed Journeys section. `upgrade` refreshes existing managed sections. With no app to start, `init` also adds an example page, journey and script that pass.

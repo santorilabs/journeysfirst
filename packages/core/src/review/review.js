@@ -229,7 +229,7 @@ function indexMeta(run) {
 }
 
 /** @param {ShownRun} run */
-function checkSummary(run) {
+export function checkSummary(run) {
   const checks = run.steps.filter(isCheck);
   if (!checks.length) return "No checks recorded.";
   const passed = checks.filter((step) => step.verdict === "passed").length;
@@ -245,7 +245,7 @@ function checkSummary(run) {
 }
 
 /** @param {ShownRun} run */
-function runDetails(run) {
+export function runDetails(run) {
   const people = new Set([...Object.keys(run.users ?? {}), ...Object.keys(run.played_by ?? {})]);
   const rows = [
     ["Started", when(run.started_at)],
@@ -294,16 +294,24 @@ export function runPage(run, journey, id, folder, assets) {
   const panels = [{ name: "findings", label: reviewCountText(run) || "Findings", html: findingsSection(run) + reviewsSection(run) }, ...(details ? [{ name: "details", label: "Run details", html: details }] : [])];
   return layout(
     title(run),
-    `<section class="strip">
-       <p class="verdict-row">${badge(run.result)} <span class="summary">${checkSummary(run)}</span> <span class="facts">${facts.map(esc).join(" · ")}</span></p>
-       <h1>${esc(run.promise ?? title(run))}</h1>
-     </section>
+    `${stripHtml(badge(run.result), checkSummary(run), /** @type {string[]} */ (facts), run.promise ?? title(run))}
      ${run.problems?.length ? `<section class="problems"><p><b>This run file breaks the rules.</b> What is shown below is what the rules allow, not what the file claims.</p><ul>${run.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
      ${steps.length ? runPlayerHtml({ steps, videos, openAt, panels, log: session ? sessionHtml(session, run.steps, kept) : "" }) : `<p class="empty">This run has no steps.</p>${panels.map((p) => p.html).join("")}`}
      <script>${RUN_PLAYER_SCRIPT}</script>`,
     [{ text: "All runs", href: assets ? "../../../index.html" : "/" }, { text: title(run) }, ...(run.started_at ? [{ text: when(run.started_at) }] : [])],
     true,
   );
+}
+
+/**
+ * The strip at the top of a run page: the verdict, a summary, facts, and the promise.
+ * @param {string} verdict as HTML @param {string} summary @param {string[]} facts @param {string} heading
+ */
+export function stripHtml(verdict, summary, facts, heading) {
+  return `<section class="strip">
+       <p class="verdict-row">${verdict} <span class="summary">${summary}</span> <span class="facts">${facts.map(esc).join(" · ")}</span></p>
+       <h1>${esc(heading)}</h1>
+     </section>`;
 }
 
 /**
@@ -497,7 +505,7 @@ const dayOf = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { year
  * @param {Array<{text: string, href?: string}>} path where this page is, for the header bar. The last one is this page.
  * @param {boolean} [fit] the page fills one screen and its panels scroll, where a page otherwise scrolls as a whole
  */
-function layout(heading, body, path, fit = false) {
+export function layout(heading, body, path, fit = false) {
   const crumbs = path.map(({ text, href }, i) => (href ? `<a href="${esc(href)}">${esc(text)}</a>` : `<span${i === path.length - 1 ? ' aria-current="page"' : ""}>${esc(text)}</span>`)).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(heading)}</title>
 ${FONTS}<style>${PAGE_CSS}</style></head><body${fit ? ' class="fit"' : ""}><div class="frame"><header class="bar"><span class="logo">${MARK}</span>${crumbs}</header><main>${body}</main><footer class="foot"><span>Santori Labs</span><span>journeysfirst ${VERSION}</span></footer></div></body></html>`;

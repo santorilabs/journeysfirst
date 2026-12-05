@@ -28,9 +28,17 @@ export type ToolCalls = {
  * The tool calls in each transcript an MCP proxy saved for a run, in order.
  * ms is missing when the reply never came, or when an older proxy saved the transcript.
  * @param {string} folder a run folder
- * @returns {Map<string, ToolCall[]>} by transcript file. A transcript with no tool call is left out.
+ * @param {{empty?: boolean}} [options] empty: keep a transcript the proxy saved that has no tool call, as an empty list,
+ *   so it reads as 0 calls. A transcript that is missing or unreadable is always left out.
+ * @returns {Map<string, ToolCall[]>} by transcript file. A transcript with no tool call is left out, unless empty is set.
  */
-export declare function readToolCalls(folder: string): Map<string, ToolCall[]>;
+export declare function readToolCalls(folder: string, { empty }?: {
+    empty?: boolean;
+}): Map<string, ToolCall[]>;
+/** @param {number} n @param {string} word */
+export declare const count: (n: number, word: string) => string;
+/** A wait in words. Under a tenth of a second it is in ms, so a fast call does not read as 0.0 s. @param {number} ms */
+export declare const seconds: (ms: number) => string;
 /**
  * One line for a transcript's tool calls: how many, how many returned an error, the wait, and the slowest.
  * @param {ToolCall[]} calls
