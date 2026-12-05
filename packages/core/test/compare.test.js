@@ -113,6 +113,12 @@ test("a click is timed against the same click of the same name before, by its pl
   assert.match(slower[0].says, /shows nothing for 1200 ms\. Before, it took 400 ms/, "the second click is named against the second click before");
 });
 
+test("a check that failed for 1 user does not hide what got worse for another", () => {
+  const result = compareRuns(BEFORE(), MOVED({ result: "failed" }, { "claim-filed": "failed" }));
+  assert.equal(outcome(result, "agent").outcome, "broke");
+  assert.equal(outcome(result, "you").outcome, "worse", "your checks passed, and the billing code moved");
+});
+
 test("an after run that did not pass is never same, and each run's own result is shown where the runs are named", () => {
   const aborted = side([...BEFORE().measures], { result: "not_fully_checked", attempt: { status: "aborted", reason: "The agent exited with code 3." } });
   const you = outcome(compareRuns(BEFORE(), aborted), "you");

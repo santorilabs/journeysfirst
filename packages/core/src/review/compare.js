@@ -151,7 +151,7 @@ function userLine(user, run, items, notCompared) {
   if (open.length) return { user, outcome: "not_verified", says: `${open.length} of ${count(checks.length, "check")} ${open.length === 1 ? "was" : "were"} not verified: ${open[0].check}` };
   if (notCompared) return { user, outcome: "not_compared", says: notCompared };
   // A run that aborted after its checks passed is not verified, whatever was measured.
-  if (run.result !== "passed") return { user, outcome: "not_verified", says: `The run after's result is "${resultOf(run)}".${run.attempt?.reason ? ` ${run.attempt.reason}` : ""}` };
+  if (run.attempt?.status === "aborted") return { user, outcome: "not_verified", says: `The run after's result is "${resultOf(run)}".${run.attempt?.reason ? ` ${run.attempt.reason}` : ""}` };
   const pass = checks.length ? ` ${checks.length === 1 ? "The 1 check" : `All ${checks.length} checks`} still pass${checks.length === 1 ? "es" : ""}.` : "";
   for (const kind of /** @type {const} */ (["worse", "changed"])) {
     const found = items.filter((item) => item.kind === kind);
