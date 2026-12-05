@@ -105,6 +105,46 @@ test("with a changed journey, or nothing measured, a user is not compared, never
   assert.match(outcome(result, "agent").says, /measure/i);
 });
 
+test("a click is timed against the same click of the same name before, by its place, so a repeated click is not compared with the first one", () => {
+  const next = (first, second) => side([[1, measure([], [click("Next", first), click("Next", second)])]]);
+  assert.deepEqual(compareRuns(next(100, 1200), next(100, 1200)).items, [], "a fast then slow Next compared with itself says nothing");
+  const slower = compareRuns(next(100, 400), next(100, 1200)).items;
+  assert.deepEqual(slower.map((item) => item.criterion), ["compare-slow"]);
+  assert.match(slower[0].says, /shows nothing for 1200 ms\. Before, it took 400 ms/, "the second click is named against the second click before");
+});
+
+test("an after run that did not pass is never same, and each run's own result is shown where the runs are named", () => {
+  const aborted = side([...BEFORE().measures], { result: "not_fully_checked", attempt: { status: "aborted", reason: "The agent exited with code 3." } });
+  const you = outcome(compareRuns(BEFORE(), aborted), "you");
+  assert.equal(you.outcome, "not_verified", "every check passed, but the run aborted");
+  assert.match(you.says, /not fully checked/i);
+  assert.match(you.says, /exited with code 3/);
+  assert.doesNotMatch(you.says, /still pass/);
+  const dir = mkdtempSync(join(tmpdir(), "jf-compare-"));
+  const before = folderOf(join(dir, "a"), BEFORE());
+  const after = folderOf(join(dir, "b"), aborted);
+  const text = cli(before, after).stdout;
+  assert.match(text, /before\s+\S+\s+Passed/);
+  assert.match(text, /after\s+\S+\s+Not fully checked/);
+  const out = join(dir, "page");
+  cli(before, after, "--out", out);
+  assert.match(readFileSync(join(out, "index.html"), "utf8"), /after: move-billing @ bbb2222, [^<]*Not fully checked/, "the strip says how the run after ended");
+});
+
+test("a first tool error is new when the run before has the transcript with no tool call", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jf-compare-"));
+  const rows = (list) => list.map((row) => JSON.stringify(row)).join("\n") + "\n";
+  const discovery = [{ kind: "request", text: "client tools/list" }, { kind: "response", request: 1, ms: 5, text: "Result returned" }];
+  const transcript = (raw) => ({ ...raw, media: [{ file: "calendar.txt", kind: "transcript" }] });
+  const agentRun = (over) => ({ run: transcript(run(over)), measures: new Map() });
+  const before = folderOf(join(dir, "a"), agentRun({ id: "before-1" }), { "calendar.txt": rows(discovery) });
+  const after = folderOf(join(dir, "b"), agentRun({}), { "calendar.txt": rows([...discovery, { kind: "request", text: "client tools/call calendar.create" }, { kind: "response", request: 3, ms: 30, error: true, text: "Not Authorized" }]) });
+  const c = compareFolders(before, after);
+  assert.deepEqual(c.items.map((item) => item.criterion), ["compare-error", "compare-more-calls"]);
+  const missing = folderOf(join(dir, "c"), agentRun({ id: "missing" }));
+  assert.deepEqual(compareFolders(missing, after).items, [], "with no transcript before, nothing is known about the calls before");
+});
+
 const call = (tool, over = {}) => ({ tool, ms: 40, reply: 2, ...over });
 
 test("an agent is compared by its tool calls: a new error or a call that crosses 1 second is got worse, more calls is changed", () => {
@@ -126,7 +166,7 @@ test("an agent is compared by its tool calls: a new error or a call that crosses
 function folderOf(dir, { run: raw, measures }, files = {}) {
   const folder = join(dir, raw.journey.name, raw.id);
   mkdirSync(folder, { recursive: true });
-  const media = [...measures.keys()].map((n) => ({ file: `measure-${n}.txt`, kind: "capture", tags: { user: raw.steps[n - 1].by } }));
+  const media = [...(raw.media ?? []), ...[...measures.keys()].map((n) => ({ file: `measure-${n}.txt`, kind: "capture", tags: { user: raw.steps[n - 1].by } }))];
   writeFileSync(join(folder, "run.json"), JSON.stringify({ ...raw, verified: raw.steps.filter((s) => s.check).map((s) => s.check), media }));
   for (const [n, m] of measures) writeFileSync(join(folder, `measure-${n}.txt`), JSON.stringify(m));
   for (const [name, body] of Object.entries(files)) writeFileSync(join(folder, name), body);

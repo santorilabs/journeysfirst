@@ -24,9 +24,11 @@ export const TOOL_RUNS = 10;
  * The tool calls in each transcript an MCP proxy saved for a run, in order.
  * ms is missing when the reply never came, or when an older proxy saved the transcript.
  * @param {string} folder a run folder
- * @returns {Map<string, ToolCall[]>} by transcript file. A transcript with no tool call is left out.
+ * @param {{empty?: boolean}} [options] empty: keep a transcript the proxy saved that has no tool call, as an empty list,
+ *   so it reads as 0 calls. A transcript that is missing or unreadable is always left out.
+ * @returns {Map<string, ToolCall[]>} by transcript file. A transcript with no tool call is left out, unless empty is set.
  */
-export function readToolCalls(folder) {
+export function readToolCalls(folder, { empty = false } = {}) {
   /** @type {Map<string, ToolCall[]>} */
   const files = new Map();
   const media = readRunJson(folder).media;
@@ -34,9 +36,11 @@ export function readToolCalls(folder) {
     if (item?.kind !== "transcript" || typeof item.file !== "string" || !FILE_NAME.test(item.file)) continue;
     /** @type {Map<number, ToolCall>} */
     const calls = new Map();
+    let saved = false;
     (readText(join(folder, item.file))?.body ?? "").split("\n").forEach((text, index) => {
       let row;
       try { row = JSON.parse(text); } catch { return; }
+      saved ||= row?.kind === "request";
       const tool = row?.kind === "request" && /^client tools\/call(?: (.+))?$/.exec(row.text);
       if (tool) calls.set(index + 1, { tool: tool[1] ?? "a tool", ...(Number.isSafeInteger(row.at) ? { at: row.at } : {}) });
       const call = row?.kind === "response" ? calls.get(row.request) : undefined;
@@ -46,7 +50,7 @@ export function readToolCalls(folder) {
     });
     const list = [...calls.values()];
     list.forEach((call, i) => { if (call.error) call.recovered = list.slice(i + 1).some((later) => later.tool === call.tool && later.reply !== undefined && !later.error); });
-    if (list.length) files.set(item.file, list);
+    if (list.length || (empty && saved)) files.set(item.file, list);
   }
   return files;
 }

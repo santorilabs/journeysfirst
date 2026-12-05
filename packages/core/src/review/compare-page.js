@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { FILE_NAME } from "../format/runfile.js";
 import { readRunJson } from "../format/run-folder.js";
 import { esc, runTitle, screenshotFile, stepState } from "../shared/display.js";
-import { OUTCOMES, compareFolders } from "./compare.js";
+import { OUTCOMES, compareFolders, resultOf } from "./compare.js";
 import { badge, tabs } from "./primitives.js";
 import { checkSummary, forDisplay, layout, runDetails, stripHtml } from "./review.js";
 import { RUN_PLAYER_SCRIPT, roleName, runPlayerHtml } from "./run-player.js";
@@ -22,11 +22,11 @@ import { RUN_PLAYER_SCRIPT, roleName, runPlayerHtml } from "./run-player.js";
  * @typedef {{journey?: {name?: string, title?: string}, promise?: string}} Shown
  */
 
-/** A side by name, with the branch and commit it tested and when it ran, when the run has them. @param {Side} side @param {string} name */
+/** A side by name, with the branch and commit it tested and when it ran, when the run has them, and its result. @param {Side} side @param {string} name */
 const tested = (side, name) => {
   const { branch, commit } = side.run.repos?.[0] ?? {};
   const at = side.run.started_at;
-  return `${name}: ${[branch && `${branch}${commit ? ` @ ${String(commit).slice(0, 7)}` : ""}`, at && new Date(at).toLocaleString()].filter(Boolean).join(", ")}`;
+  return `${name}: ${[branch && `${branch}${commit ? ` @ ${String(commit).slice(0, 7)}` : ""}`, at && new Date(at).toLocaleString(), resultOf(side.run)].filter(Boolean).join(", ")}`;
 };
 
 /** One measured change, in words. @param {Item} item */

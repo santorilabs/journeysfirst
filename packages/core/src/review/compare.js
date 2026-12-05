@@ -12,7 +12,7 @@
 // never changes a verdict.
 import { checkRun } from "../format/run-check.js";
 import { readRunJson } from "../format/run-folder.js";
-import { isCheck } from "../shared/display.js";
+import { LABELS, isCheck } from "../shared/display.js";
 import { SLOW_MS, clicksOf, fieldsOf, outline, readMeasures } from "./measured.js";
 import { count, readToolCalls, seconds } from "./tool-calls.js";
 
@@ -46,6 +46,8 @@ const their = (user) => (user === "you" ? "your" : `the ${user}'s`);
 const byOf = (step) => step.by || "you";
 /** @param {any} a a stored run.json @param {any} b */
 const sameCase = (a, b) => (a?.journey?.case ?? null) === (b?.journey?.case ?? null);
+/** A run's result in the words the run page uses, like "Not fully checked". @param {Run} run */
+export const resultOf = (run) => LABELS[/** @type {keyof typeof LABELS} */ (run.result)] ?? run.result;
 /** A draft 0 run has no users to compare. @param {any} raw a stored run.json */
 const isLegacy = (raw) => Array.isArray(raw?.outcomes);
 
@@ -92,12 +94,13 @@ export function compareRuns(before, after, { replies = true } = {}) {
       }
       const [paid, paidBefore] = [clicksOf(now).length + fieldsOf(now).length, clicksOf(was).length + fieldsOf(was).length];
       if (paid !== paidBefore) add({ criterion: paid > paidBefore ? "compare-more-steps" : "compare-fewer-steps", kind: paid > paidBefore ? "worse" : "changed", by, step: n, says: `This line takes ${took(now)}. Before, it took ${took(was)}.`, measured: { after: now.actions.map((a) => a.name), before: was.actions.map((a) => a.name) } });
-      for (const a of clicksOf(now)) {
-        const earlier = clicksOf(was).find((b) => b.name === a.name);
+      clicksOf(now).forEach((a, k, list) => {
+        // A click is paired with the click of the same name at the same place before, so a repeated click is not timed against the first one.
+        const earlier = clicksOf(was).filter((b) => b.name === a.name)[list.slice(0, k).filter((b) => b.name === a.name).length];
         const slow = a.ms === null || /** @type {number} */ (a.ms) >= SLOW_MS;
-        if (!earlier || earlier.ms === null || /** @type {number} */ (earlier.ms) >= SLOW_MS || !slow) continue;
+        if (!earlier || earlier.ms === null || /** @type {number} */ (earlier.ms) >= SLOW_MS || !slow) return;
         add({ criterion: "compare-slow", kind: "worse", by, step: n, says: a.ms === null ? `Nothing on the screen changes after "${a.name}". Before, it changed in ${earlier.ms} ms.` : `"${a.name}" shows nothing for ${a.ms} ms. Before, it took ${earlier.ms} ms.`, measured: { click: a.name, ms: a.ms, before: earlier.ms } });
-      }
+      });
       const fresh = [...names(now)].filter((name) => !names(was).has(name) && !said.has(`${by} new ${name}`));
       for (const name of fresh) said.add(`${by} new ${name}`);
       if (fresh.length) add({ criterion: "compare-new", kind: "changed", by, step: n, says: `New on this screen: ${fresh.join(", ")}.`, measured: { new: fresh } });
@@ -121,7 +124,7 @@ export function compareRuns(before, after, { replies = true } = {}) {
       if (calls.length !== was.length) add({ criterion: calls.length > was.length ? "compare-more-calls" : "compare-fewer-calls", kind: "changed", by: caller, says: `The agent made ${count(calls.length, "tool call")}. Before, it made ${was.length}.`, measured: { calls: calls.length, before: was.length } });
     }
   }
-  const lines = users.map((user) => userLine(user, steps, items.filter((item) => item.by === user), why ?? (measured.has(user) ? null : `Nothing was measured for ${user === "you" ? "you" : `the ${user}`} in both runs: no measure files and no tool calls to compare.`)));
+  const lines = users.map((user) => userLine(user, after.run, items.filter((item) => item.by === user), why ?? (measured.has(user) ? null : `Nothing was measured for ${user === "you" ? "you" : `the ${user}`} in both runs: no measure files and no tool calls to compare.`)));
   // A failed run can stop early, so the pairs follow the longer run.
   const pairs = (steps.length >= before.run.steps.length ? steps : before.run.steps).map((_, i) => {
     const step = steps[i] ?? before.run.steps[i];
@@ -135,18 +138,20 @@ export function compareRuns(before, after, { replies = true } = {}) {
 
 /**
  * One user's outcome and the sentence that says it.
- * @param {string} user @param {Run["steps"]} steps @param {Item[]} items the user's items
+ * @param {string} user @param {Run} run the run after @param {Item[]} items the user's items
  * @param {string|null} notCompared why this user could not be compared
  * @returns {UserLine}
  */
-function userLine(user, steps, items, notCompared) {
-  const mine = steps.filter((s) => byOf(s) === user);
+function userLine(user, run, items, notCompared) {
+  const mine = run.steps.filter((s) => byOf(s) === user);
   const checks = mine.filter(isCheck);
   const failed = /** @type {any} */ (mine.find((s) => (isCheck(s) ? s.verdict : s.status) === "failed"));
   if (failed) return { user, outcome: "broke", says: `${failed.check ?? failed.says} ${failed.reason ?? ""}`.trim() };
   const open = checks.filter((s) => s.verdict !== "passed");
   if (open.length) return { user, outcome: "not_verified", says: `${open.length} of ${count(checks.length, "check")} ${open.length === 1 ? "was" : "were"} not verified: ${open[0].check}` };
   if (notCompared) return { user, outcome: "not_compared", says: notCompared };
+  // A run that aborted after its checks passed is not verified, whatever was measured.
+  if (run.result !== "passed") return { user, outcome: "not_verified", says: `The run after's result is "${resultOf(run)}".${run.attempt?.reason ? ` ${run.attempt.reason}` : ""}` };
   const pass = checks.length ? ` ${checks.length === 1 ? "The 1 check" : `All ${checks.length} checks`} still pass${checks.length === 1 ? "es" : ""}.` : "";
   for (const kind of /** @type {const} */ (["worse", "changed"])) {
     const found = items.filter((item) => item.kind === kind);
@@ -164,7 +169,7 @@ function userLine(user, steps, items, notCompared) {
 function readSide(folder) {
   const raw = readRunJson(folder);
   if (isLegacy(raw)) throw new Error(`${folder} is a draft 0 run. Run the journey again to write a v1 run, then compare.`);
-  return { folder, run: checkRun(raw).run, measures: readMeasures(folder), calls: readToolCalls(folder) };
+  return { folder, run: checkRun(raw).run, measures: readMeasures(folder), calls: readToolCalls(folder, { empty: true }) };
 }
 
 /**
@@ -197,6 +202,6 @@ export function compareReport(c, { markdown = false } = {}) {
     return `| Journey | User | Outcome | What changed |\n| --- | --- | --- | --- |\n${rows.join("\n")}\n`;
   }
   const wide = Math.max(...c.users.map((u) => u.user.length));
-  return [name, `  before  ${c.before.folder}`, `  after   ${c.after.folder}`,
+  return [name, `  before  ${c.before.folder}  ${resultOf(c.before.run)}`, `  after   ${c.after.folder}  ${resultOf(c.after.run)}`,
     ...c.users.map((u) => `  ${u.user.padEnd(wide)}  ${OUTCOMES[u.outcome].toLowerCase().padEnd(12)}  ${u.says}`)].join("\n");
 }

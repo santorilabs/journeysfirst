@@ -53,6 +53,8 @@ export type Comparison = {
     before: Side;
     after: Side;
 };
+/** A run's result in the words the run page uses, like "Not fully checked". @param {Run} run */
+export declare const resultOf: (run: Run) => string;
 /**
  * @param {Side} before the run before the change
  * @param {Side} after the run after it
