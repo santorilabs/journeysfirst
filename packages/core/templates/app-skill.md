@@ -53,6 +53,7 @@ description: Run user journeys against <app> safely. Use before any journey run,
 - API: <how to get a bearer token>.
 - Each other user: <how to get their account and their own session>. For Playwright, the login hook: <a one-time sign-in link, a cookie, a saved storageState>.
 - First sign-in shows: <welcome screens to skip>.
+- Who is signed in: <a "Signed in as" element, or a who-am-I request and the field it returns>.
 
 ## 4. Seeding and reset
 - Reset an account: <command>. What it deletes.

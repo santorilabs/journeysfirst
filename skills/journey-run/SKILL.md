@@ -123,6 +123,7 @@ test.journey("journeys/share-by-link.journey.yaml", async ({ journey }) => {
 ```
 
 - `journey.page(user, { account, login, storageState })` gives each user their own context, with clipboard access and video. No `login` means signed out.
+- Before you trust a user's checks, confirm their page is signed in as their own test account, not signed out or as another user.
 - `journey.step(sentence or line number, { by }, fn)` and `journey.check(id, { by }, fn)` follow the journey's lines.
 - Return `passed: false` with a `reason` when the product is wrong (cause `product`). A check that throws or returns nothing is `blocked` with cause `test`. The test fails unless the run's result is `passed`.
 - Give every step, check and check result a `caption`: one plain sentence, no ids. It shows in a paced video (`recording: "paced"`).
