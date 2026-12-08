@@ -73,6 +73,7 @@ Do not assume it works. In a new product it usually does not. Read the code and 
 
 - A local stack or a non-production environment, and how it starts.
 - A test sign-in for each user in the journeys. An agent too, if one acts.
+- How can you tell which account is signed in? A "Signed in as" element or a who-am-I request.
 - A sink for each outside send (mail, SMS, chat, payments), or a way to prove sends are refused.
 - Seed or reset for the state each journey starts from. A test-only route stays off unless a test setting turns it on.
 - What the machine needs: the Node version, a container runtime.
