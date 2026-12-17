@@ -66,13 +66,13 @@ function fakeBrowser({ screencast = true } = {}) {
   };
 }
 
-function journeyRun({ screencast, ...options } = {}) {
+function journeyRun({ screencast, project = {}, ...options } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "jf-pw-"));
   const file = join(dir, "share-by-link.journey.yaml");
   writeFileSync(file, JOURNEY.replace("send the link to the viewer.", "send ${link} to the viewer."));
   const browser = fakeBrowser({ screencast });
   const attached = [];
-  const testInfo = { project: { use: { baseURL: "http://localhost:4321" } }, outputPath: (p) => join(dir, p), attach: async (name) => attached.push(name) };
+  const testInfo = { project: { ...project, use: { baseURL: "http://localhost:4321", ...project.use } }, outputPath: (p) => join(dir, p), attach: async (name) => attached.push(name) };
   return { browser, attached, testInfo, run: new JourneyRun({ file, caseId: null, browser, testInfo, recording: "paced", pause: 0, ...options }) };
 }
 
@@ -235,6 +235,16 @@ test("a run cut short marks the line in progress blocked, and finishing twice at
   assert.deepEqual(validateRun(first), []);
   assert.equal(attached.filter((name) => name === "journeysfirst-run").length, 1);
   void hung;
+});
+
+test("a run records the device it played on, from the Playwright project", async () => {
+  const { run } = journeyRun({ recording: false, measure: false, tags: { environment: "local" }, project: { name: "mobile", use: { viewport: { width: 390, height: 844 }, hasTouch: true } } });
+  const file = await run.finish();
+  assert.deepEqual(file.tags, { browser: "chromium 131", project: "mobile", viewport: "390x844", touch: true, environment: "local" });
+});
+
+test("tags given as a list are refused, with the shape to use", () => {
+  assert.throws(() => journeyRun({ tags: ["phone"] }), /tags must be an object of names and values, like \{ environment: "staging" \}, not a list/);
 });
 
 test("values captured from the app go into the run's values; repos come from the caller", async () => {

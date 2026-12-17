@@ -13,6 +13,7 @@ import { captureUsers, failureMarkdown, failureReport, watchApp } from "./report
 import { isFullUrl, settleCheck } from "../format/runfile.js";
 import { CHECK_PAUSES, DEFAULT_PAUSE } from "../shared/display.js";
 import { missingTarget } from "../shared/target.js";
+import { runTags } from "./tags.js";
 
 export { expect } from "@playwright/test";
 
@@ -39,6 +40,7 @@ export { DEFAULT_PAUSE };
  * @typedef {boolean | "wide"} MeasureOption true: measure each user's screen after every line, at the run's width and at 375 px.
  *   "wide": never resize the page. false: do not measure.
  */
+
 
 /**
  * How a run records: the test's own recording option, else the project's, else a video with no waiting.
@@ -69,7 +71,7 @@ export class JourneyRun {
       journey: file,
       case: caseId,
       ranBy: { agent: process.env.JOURNEYSFIRST_AGENT ?? "playwright" },
-      tags: { browser: `${browser.browserType().name()} ${browser.version()}`, ...tags },
+      tags: runTags(browser, testInfo?.project, tags),
       repos,
     });
     this.browser = browser;
