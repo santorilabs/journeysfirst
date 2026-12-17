@@ -40,6 +40,7 @@ export { DEFAULT_PAUSE };
  *   "wide": never resize the page. false: do not measure.
  */
 
+
 /**
  * How a run records: the test's own recording option, else the project's, else a video with no waiting.
  * @param {RecordingOption | undefined} test the test.journey option
@@ -50,6 +51,21 @@ export function recordingSetting(test, project) {
   const recording = test ?? project ?? true;
   if (recording !== true && recording !== false && recording !== "paced") throw new Error(`recording must be true, false or "paced", not ${JSON.stringify(recording)}.`);
   return recording;
+}
+
+/**
+ * The device a run played on, from its Playwright project: the project's
+ * name, its screen size and whether it has touch. A tag the caller passes wins.
+ * @param {{name?: string, use?: {viewport?: {width: number, height: number} | null, hasTouch?: boolean}} | undefined} project
+ */
+function deviceTags(project) {
+  /** @type {Record<string, unknown>} */
+  const tags = {};
+  if (project?.name) tags.project = project.name;
+  const viewport = project?.use?.viewport;
+  if (viewport?.width && viewport?.height) tags.viewport = `${viewport.width}x${viewport.height}`;
+  if (project?.use?.hasTouch) tags.touch = true;
+  return tags;
 }
 
 export class JourneyRun {
@@ -65,11 +81,14 @@ export class JourneyRun {
    */
   constructor({ file, caseId, browser, testInfo, recording, captions, pause, measure = true, delay = 0, repos, tags }) {
     recording = recordingSetting(recording, undefined);
+    if (tags !== undefined && (tags === null || typeof tags !== "object" || Array.isArray(tags))) {
+      throw new Error(`tags must be an object of names and values, like { environment: "staging" }, not ${Array.isArray(tags) ? "a list" : String(tags)}.`);
+    }
     this.recorder = RunRecorder.start({
       journey: file,
       case: caseId,
       ranBy: { agent: process.env.JOURNEYSFIRST_AGENT ?? "playwright" },
-      tags: { browser: `${browser.browserType().name()} ${browser.version()}`, ...tags },
+      tags: { browser: `${browser.browserType().name()} ${browser.version()}`, ...deviceTags(testInfo?.project), ...tags },
       repos,
     });
     this.browser = browser;
