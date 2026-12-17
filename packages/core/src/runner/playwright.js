@@ -13,6 +13,7 @@ import { captureUsers, failureMarkdown, failureReport, watchApp } from "./report
 import { isFullUrl, settleCheck } from "../format/runfile.js";
 import { CHECK_PAUSES, DEFAULT_PAUSE } from "../shared/display.js";
 import { missingTarget } from "../shared/target.js";
+import { runTags } from "./tags.js";
 
 export { expect } from "@playwright/test";
 
@@ -53,21 +54,6 @@ export function recordingSetting(test, project) {
   return recording;
 }
 
-/**
- * The device a run played on, from its Playwright project: the project's
- * name, its screen size and whether it has touch. A tag the caller passes wins.
- * @param {{name?: string, use?: {viewport?: {width: number, height: number} | null, hasTouch?: boolean}} | undefined} project
- */
-function deviceTags(project) {
-  /** @type {Record<string, unknown>} */
-  const tags = {};
-  if (project?.name) tags.project = project.name;
-  const viewport = project?.use?.viewport;
-  if (viewport?.width && viewport?.height) tags.viewport = `${viewport.width}x${viewport.height}`;
-  if (project?.use?.hasTouch) tags.touch = true;
-  return tags;
-}
-
 export class JourneyRun {
   /**
    * @param {{file: string, caseId: string|null, browser: import("@playwright/test").Browser, testInfo: import("@playwright/test").TestInfo,
@@ -81,14 +67,11 @@ export class JourneyRun {
    */
   constructor({ file, caseId, browser, testInfo, recording, captions, pause, measure = true, delay = 0, repos, tags }) {
     recording = recordingSetting(recording, undefined);
-    if (tags !== undefined && (tags === null || typeof tags !== "object" || Array.isArray(tags))) {
-      throw new Error(`tags must be an object of names and values, like { environment: "staging" }, not ${Array.isArray(tags) ? "a list" : String(tags)}.`);
-    }
     this.recorder = RunRecorder.start({
       journey: file,
       case: caseId,
       ranBy: { agent: process.env.JOURNEYSFIRST_AGENT ?? "playwright" },
-      tags: { browser: `${browser.browserType().name()} ${browser.version()}`, ...deviceTags(testInfo?.project), ...tags },
+      tags: runTags(browser, testInfo?.project, tags),
       repos,
     });
     this.browser = browser;
