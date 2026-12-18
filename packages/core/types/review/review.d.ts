@@ -86,8 +86,17 @@ export declare function forDisplay(raw: any): ShownRun;
  * @returns {ShownRun}
  */
 export declare function fromLegacy(run: any): ShownRun;
-/** @param {RunEntry[]} runs @param {(journey: string, id: string) => string} runUrl */
-export declare function indexPage(runs: RunEntry[], runUrl?: (journey: string, id: string) => string): string;
+/**
+ * Whether a file in a run folder is a screenshot a page can show.
+ * @param {string} folder the run folder @param {string} name
+ */
+export declare const isShot: (folder: string, name: string) => boolean;
+/**
+ * @param {RunEntry[]} runs @param {(journey: string, id: string) => string} runUrl
+ * @param {(journey: string, id: string, name: string) => string | undefined} shotUrl the address of a run's screenshot,
+ *   when it can be shown. With none, the rows have no screenshots.
+ */
+export declare function indexPage(runs: RunEntry[], runUrl?: (journey: string, id: string) => string, shotUrl?: (journey: string, id: string, name: string) => string | undefined): string;
 /** @param {ShownRun} run */
 export declare function checkSummary(run: ShownRun): string;
 /** @param {ShownRun} run */
@@ -107,8 +116,9 @@ export declare function runPage(run: ShownRun, journey: string, id: string, fold
 /**
  * The strip at the top of a run page: the verdict, a summary, facts, and the promise.
  * @param {string} verdict as HTML @param {string} summary @param {string[]} facts @param {string} heading
+ * @param {string} [result] the run's result, which colors the strip's top edge. A page that is not one run's has none.
  */
-export declare function stripHtml(verdict: string, summary: string, facts: string[], heading: string): string;
+export declare function stripHtml(verdict: string, summary: string, facts: string[], heading: string, result?: string): string;
 /**
  * @param {string} heading
  * @param {string} body

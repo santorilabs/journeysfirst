@@ -12,8 +12,11 @@ export const MARK = '<svg viewBox="0 0 127 127" role="img" aria-label="Santori L
 /** The variables, then plain elements. */
 export const TOKENS_CSS = `:root{
 --black:#141516;--white:#fff;--chalk:#f7f9f4;--gray-300:#e6e6e3;--gray-500:#a5a7a4;--gray-700:#6b6d69;--gray-800:#505352;
---red-50:#fff4f4;--red-600:#a32057;--yellow-300:#ffc83a;
+--red-50:#fff4f4;--red-300:#ff8fb5;--red-600:#a32057;--yellow-300:#ffc83a;
+--green-50:#eef7f1;--green-300:#5fd696;--green-600:#0b7a3e;--brown-50:#f8f4ec;--brown-300:#d9bd8b;--brown-600:#7a6440;
 --text:var(--black);--text-2:#3a3c3a;--text-3:var(--gray-700);--line:var(--gray-300);--error:var(--red-600);
+/* A result's color, the same as on the caption bar in a run's video: passed, failed, and not decided (blocked or not checked). */
+--pass:var(--green-600);--fail:var(--red-600);--wait:var(--brown-600);
 --body:"Onest",system-ui,Helvetica,Arial,sans-serif;--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
 --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:18px;--fs-xl:20px;--fs-2xl:24px;--fs-3xl:30px;
 --s-xs:4px;--s-sm:8px;--s-md:16px;--s-lg:24px;--s-xl:32px;--s-2xl:48px;

@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { chromium } from "@playwright/test";
 import { fromLegacy, listRuns, serveReview } from "../src/review/review.js";
 import { playerHtml } from "../src/review/player.js";
+import { pickShots } from "../src/review/filmstrip.js";
 import { captionTrack, videoHolds } from "../src/review/video-lines.js";
 import { parseJourney } from "../src/format/format.js";
 import { RunRecorder } from "../src/runner/recorder.js";
@@ -253,6 +254,11 @@ test("the index and run page count blocked checks separately from unverified che
     const page = await (await fetch(`${base}/runs/share-by-link/2026-11-08-1900-blocked0`)).text();
     for (const html of [index, page]) assert.match(html, /1 of 3 checks passed, 1 blocked, 1 not verified\./);
     assert.match(page, /The second account was not available\./);
+    // Blocked and not checked have a color of their own, apart from passed and failed.
+    assert.match(index, /<a class="row (blocked|not_fully_checked)" /);
+    assert.match(page, /<section class="strip (blocked|not_fully_checked)">/);
+    assert.match(page, /<span class="step-status wait undecided">Blocked<\/span>/);
+    assert.match(page, /<span class="step-status wait undecided">Not checked<\/span>/);
   } finally {
     server.close();
   }
@@ -357,7 +363,7 @@ test("a run page leads with each finding and keeps its criterion, step, evidence
     assert.match(found, /<p class="says">Nothing on the screen changes after &quot;Copy link&quot;\.<\/p>\s*<p class="how"><a href="\?step=1#steps">Step 1<\/a><\/p>/);
     assert.match(found, /<details><summary>Review criterion<\/summary><p>Intuitive: intuitive-feedback<\/p>/);
     assert.match(found, /<p>Is a 4 px corner right for this button\?<\/p>/);
-    assert.match(found, /<p class="call"><b>ana@example\.test<\/b>: Keep it\./);
+    assert.match(found, /<li class="call"><b>ana@example\.test<\/b> <span class="how">[^<]+<\/span><p>Keep it\.<\/p><\/li>/);
     assert.match(found, /the dialog is the same before and after the click/, "the evidence is there");
     assert.match(found, /<li><b>foundation-values-3<\/b>: Keep it\. <span class="how">ana@example\.test, [^<]*\. On: &quot;Download&quot; has a 4 px corner\. The design system uses 10 and 16 px\.<\/span>/, "a call on a finding shows the finding's sentence");
     assert.doesNotMatch(found, /<b>9 px|<svg onload/);
@@ -366,6 +372,139 @@ test("a run page leads with each finding and keeps its criterion, step, evidence
     const index = await (await fetch(base)).text();
     assert.equal((index.match(/class="how found"/g) ?? []).length, 1, "only a run with findings shows a count in the list");
     assert.match(index, /<span class="how found">2 findings, 1 question<\/span>/);
+  } finally {
+    server.close();
+  }
+});
+
+test("a run's row in the list shows screenshots of its steps, and always the step that failed", async () => {
+  const steps = Array.from({ length: 20 }, (_, i) => ({ says: `Step ${i + 1}`, status: i === 12 ? "failed" : "done", screenshots: i === 4 ? [] : [`step-${i + 1}.png`] }));
+  const picked = pickShots(steps);
+  assert.deepEqual(picked.map((s) => s.n), [1, 6, 9, 13, 16, 20], "6 at most, spread from the first to the last, with the failed step in place of its neighbor");
+  assert.deepEqual(picked.filter((s) => s.failed).map((s) => s.file), ["step-13.png"]);
+  assert.deepEqual(pickShots(steps.slice(3, 6)).map((s) => s.n), [1, 3], "a step with no screenshot is left out");
+
+  const dir = runsFolder();
+  const server = await listening({ dir });
+  try {
+    const index = await (await fetch(`http://127.0.0.1:${server.address().port}`)).text();
+    const row = index.match(/<a class="row failed"[^]*?<\/a>/)?.[0] ?? "";
+    assert.match(row, /<span class="thumbs"><span class="thumb"><img src="\/files\/share-by-link\/2026-11-08-1802-7d2e\/step-1\.png" alt="Step 1" loading="lazy" decoding="async"><span class="thumb-n">1<\/span><\/span>/);
+    assert.equal(row.match(/class="thumb"/g)?.length, 2, "one for each of the 2 steps with a screenshot");
+    assert.doesNotMatch(index, /step-open\.png/, "a file the run page does not show is not on the row either");
+  } finally {
+    server.close();
+  }
+  // In an export, a row's screenshots are the copies its run's page uses.
+  const out = join(mkdtempSync(join(tmpdir(), "jf-thumbs-out-")), "site");
+  execFileSync(process.execPath, [new URL("../bin/journeysfirst.js", import.meta.url).pathname, "review", dir, "--out", out]);
+  const exported = readFileSync(join(out, "index.html"), "utf8");
+  assert.match(exported, /<img src="runs\/share-by-link\/2026-11-08-1802-7d2e\/assets\/step-1\.png" alt="Step 1"/);
+  assert.doesNotMatch(exported, /(?:href|src)="\//);
+});
+
+test("a comment left on a run's page is written into the run as a person's call, and shows on the page", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jf-comments-"));
+  const { folder, run } = recordAllPassed(recorder({ outputDir: dir, id: "2026-11-08-1900-comment0" })).finish();
+  writeFileSync(join(folder, "run.json"), JSON.stringify({ ...run, findings: findings() }));
+  const stored = () => JSON.parse(readFileSync(join(folder, "run.json"), "utf8"));
+  const server = await listening({ dir });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const path = "/runs/share-by-link/2026-11-08-1900-comment0";
+  /** Sends a comment the way the page's script does, unless the headers say otherwise. */
+  const send = (body, headers = {}) => fetch(`${base}${path}/reviews`, { method: "POST", headers: { "content-type": "application/json", origin: base, ...headers }, body: JSON.stringify(body) });
+  try {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${base}${path}?step=2`);
+      const card = page.locator('.step-card[data-step="2"]');
+      await card.locator("textarea").fill("The link is on, <b>but</b> the toggle looks off.");
+      await card.locator('input[name="by"]').fill("ana@example.test");
+      await card.getByRole("button", { name: "Add comment" }).click();
+      await card.locator(".call").waitFor();
+      assert.equal(await card.locator(".call p").innerText(), "The link is on, <b>but</b> the toggle looks off.", "a comment is text, never markup");
+      assert.equal(await page.locator('.line[data-step="2"] .said').innerText(), "1 comment");
+      assert.equal(await card.locator("textarea").inputValue(), "", "the box is empty for the next comment");
+      // The name is kept for the next comment, here on a finding.
+      await page.reload();
+      await page.getByRole("tab", { name: /finding/ }).click();
+      const finding = page.locator(".findings > li").first();
+      assert.equal(await finding.locator('input[name="by"]').inputValue(), "ana@example.test");
+      await finding.locator("textarea").fill("Keep it.");
+      await finding.getByRole("button", { name: "Add comment" }).click();
+      await finding.locator(".call").waitFor();
+    } finally {
+      await browser.close();
+    }
+    const reviews = stored().reviews;
+    assert.deepEqual(reviews.map((r) => [r.on, r.by, r.says]), [["link-on", "ana@example.test", "The link is on, <b>but</b> the toggle looks off."], [findings()[0].id, "ana@example.test", "Keep it."]]);
+    assert.ok(reviews.every((r) => !Number.isNaN(Date.parse(r.at))));
+    assert.equal(stored().result, "passed", "a comment never changes the result");
+    const html = await (await fetch(`${base}${path}`)).text();
+    assert.match(html, /<span class="said">1 comment<\/span>/);
+    assert.match(html, /<li class="call"><b>ana@example\.test<\/b> <span class="how">[^<]+<\/span><p>The link is on, &lt;b&gt;but&lt;\/b&gt; the toggle looks off\.<\/p><\/li>/);
+
+    // Another site open in the same browser can reach this server too. It must not write into a run.
+    const before = stored().reviews.length;
+    const comment = { on: "link-on", by: "mallory", says: "Looks fine." };
+    assert.equal((await send(comment, { origin: "https://evil.example" })).status, 403);
+    assert.equal((await send(comment, { origin: base, "sec-fetch-site": "cross-site" })).status, 403);
+    assert.equal((await fetch(`${base}${path}/reviews`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(comment) })).status, 403, "no origin, like a terminal");
+    assert.equal((await send(comment, { "content-type": "text/plain" })).status, 415, "a form on another site can send text, not JSON");
+    assert.equal((await fetch(`${base}${path}/reviews`)).status, 405);
+    const unknown = await send({ ...comment, on: "no-such-check" });
+    assert.equal(unknown.status, 400);
+    assert.match(await unknown.text(), /is on "no-such-check", which is not a check id or a finding id in this run/);
+    assert.equal((await send({ ...comment, says: "  " })).status, 400);
+    assert.equal((await send({ ...comment, says: "x".repeat(2001) })).status, 400);
+    assert.equal((await send({ ...comment, says: "x".repeat(40000) })).status, 413);
+    assert.equal(stored().reviews.length, before, "a refused comment writes nothing");
+
+    // An exported page shows the comments and has no box: nothing is there to take one.
+    const out = join(mkdtempSync(join(tmpdir(), "jf-comments-out-")), "site");
+    execFileSync(process.execPath, [new URL("../bin/journeysfirst.js", import.meta.url).pathname, "review", dir, "--out", out]);
+    const exported = readFileSync(join(out, "runs", "share-by-link", "2026-11-08-1900-comment0", "index.html"), "utf8");
+    assert.match(exported, /<li class="call"><b>ana@example\.test<\/b>/);
+    assert.doesNotMatch(exported, /<form|<textarea|\/reviews/);
+  } finally {
+    server.close();
+  }
+});
+
+test("while a video plays, the step it is on is the one picked, and a step picked by hand stays picked", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jf-follow-"));
+  const run = recorder({ outputDir: dir, id: "2026-11-08-1900-follow00" });
+  run.step(1, { by: "you", screenshots: PNG, at: 0, took: 2 });
+  run.check("link-on", { by: "you", verdict: "passed", proof: "Reloaded and read the saved setting.", evidence: [{ source: "api", login: "you", url: "/api/share", got: { linkSharing: true } }], at: 2, took: 1 });
+  run.step("The viewer opens the link.", { by: "viewer", screenshots: PNG, at: 2, took: 3 });
+  run.attach({ name: "you.webm", body: "video", kind: "video", starts_at: 0, tags: { user: "you" } });
+  run.finish();
+  const server = await listening({ dir });
+  try {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`http://127.0.0.1:${server.address().port}/runs/share-by-link/2026-11-08-1900-follow00?step=1`);
+      const picked = () => page.locator('.line[aria-current="step"]').getAttribute("data-step");
+      /** Puts the video at a second, as playing to it would. */
+      const playTo = (seconds) => page.locator("video").evaluate((video, at) => {
+        Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: () => {} });
+        video.dispatchEvent(new Event("timeupdate"));
+      }, seconds);
+      assert.equal(await picked(), "1");
+      await playTo(1.5);
+      assert.equal(await picked(), "1");
+      await playTo(2.2);
+      assert.equal(await picked(), "2", "the video reached the check, so the check is picked");
+      assert.equal(await page.locator('.step-card[data-step="2"]').isVisible(), true);
+      assert.equal(await page.locator('.tick[aria-current="step"]').getAttribute("data-step"), "2");
+      assert.equal(new URL(page.url()).searchParams.get("step"), "2");
+      await page.locator('.line[data-step="1"]').click();
+      assert.equal(await picked(), "1", "a step picked by hand is not taken back by the video");
+    } finally {
+      await browser.close();
+    }
   } finally {
     server.close();
   }
@@ -604,7 +743,7 @@ test("repeated runs show as one row on the runs page, with a link to each run", 
   await new Promise((resolve) => server.once("listening", resolve));
   try {
     const index = await (await fetch(`http://127.0.0.1:${server.address().port}`)).text();
-    assert.equal(index.match(/class="row"/g)?.length, 1, "one row for the batch");
+    assert.equal(index.match(/class="row failed"/g)?.length, 1, "one row for the batch, marked with the batch's result");
     assert.match(index, /2 of 3 runs passed\./);
     assert.match(index, /<span class="verdict failed">/);
     for (const n of [1, 2, 3]) assert.match(index, new RegExp(`href="/runs/share-by-link/2026-11-17-100${n}-batch">.*run ${n}</a>`));

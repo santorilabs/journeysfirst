@@ -5,8 +5,10 @@
 // that is in no video shows its screenshot there. On the right (under it on
 // a phone), every step in order, in a panel that scrolls. Picking a step or a
 // mark plays that user's video from there and opens the step's details under
-// its line: how it went and how it was checked. Tabs beside the steps hold
-// what the page passes in. The page opens on the first failure, or on ?step=<n>.
+// its line: how it went and how it was checked. While a video plays, the step
+// it is on is the one picked, so the list and the marks follow the video. Tabs
+// beside the steps hold what the page passes in. The page opens on the first
+// failure, or on ?step=<n>.
 import { clock, esc, LABELS, spreadMarks } from "../shared/display.js";
 import { PLAYER_CSS, PLAYER_SCRIPT, playerHtml } from "./player.js";
 import { panel, tabs } from "./primitives.js";
@@ -14,8 +16,9 @@ import { panel, tabs } from "./primitives.js";
 /**
  * One step as the player shows it.
  * @typedef {{n: number, text: string, isCheck: boolean, state?: string, label?: string, by?: string,
- *   at?: number, card: string, shot?: string}} PlayerStep at: seconds into the video of `by`. card: the step's details, as HTML.
- *   shot: the step's screenshots, as HTML, when the step is in no video. label: its status in words, for a state that is not a verdict.
+ *   at?: number, card: string, shot?: string, said?: number}} PlayerStep at: seconds into the video of `by`. card: the step's details, as HTML.
+ *   said: how many comments people left on the step. shot: the step's screenshots, as HTML, when the step is in no video. label: its status in words, for a state that is not a verdict.
+ *   A step with no label that neither passed nor failed is undecided (blocked, not checked or not run), and is colored as such.
  * @typedef {{user: string, src: string, captions?: string, holds?: import("./player.js").Hold[]}} PlayerVideo
  * @typedef {{name: string, label: string, html: string}} SidePanel one more tab beside the steps
  */
@@ -53,7 +56,7 @@ export function runPlayerHtml({ steps, videos, openAt, panels = [], log = "", st
   const lines = steps
     .map((s) => `<li${s.isCheck ? ' class="check"' : ""}><button type="button" class="line" data-step="${s.n}"${s.by && s.at !== undefined && videos.some((v) => v.user === s.by) ? ` data-user="${esc(s.by)}" data-at="${s.at}"` : ""}${s.n === open?.n ? ' aria-current="step"' : ""}>
         <span class="n">${s.n}</span>
-        <span class="text"><span class="line-kind">${s.isCheck ? "Check" : "Action"}${multipleRoles && s.by ? ` · ${esc(roleName(s.by))}` : ""}</span>${esc(s.text)}</span>
+        <span class="text"><span class="line-kind">${s.isCheck ? "Check" : "Action"}${multipleRoles && s.by ? ` · ${esc(roleName(s.by))}` : ""}</span>${esc(s.text)}${saidHtml(s.said ?? 0)}</span>
         <span class="end"><span class="step-status ${statusTone(s)}">${esc(statusLabel(s))}</span>${showTimes && s.at !== undefined ? `<span class="how">${clock(s.at)}</span>` : ""}</span>
       </button>
       <section class="step-card" data-step="${s.n}" aria-label="Step ${s.n}"${s.n === open?.n || stills ? "" : " hidden"}>${s.card}</section></li>`)
@@ -69,10 +72,12 @@ export function runPlayerHtml({ steps, videos, openAt, panels = [], log = "", st
   </section>`;
 }
 
+/** How many comments a step has, on its line. Empty for none, and filled in when the first is left. @param {number} count */
+const saidHtml = (count) => `<span class="said"${count ? "" : " hidden"}>${count} comment${count === 1 ? "" : "s"}</span>`;
 /** @param {PlayerStep} step */
 const tone = (step) => (!step.isCheck && step.state === "done" ? "plain" : statusTone(step));
 /** @param {PlayerStep} step */
-const statusTone = (step) => (step.state === "passed" || step.state === "done" ? "good" : step.state === "failed" ? "bad" : "wait");
+const statusTone = (step) => (step.state === "passed" || step.state === "done" ? "good" : step.state === "failed" ? "bad" : step.label ? "wait" : "wait undecided");
 /** @param {PlayerStep} step */
 const statusLabel = (step) => step.label ?? LABELS[/** @type {keyof typeof LABELS} */ (step.state)] ?? (step.isCheck ? "Not checked" : "Not run");
 /** A user's name as a page shows it, like Viewer. @param {string} user */
@@ -92,8 +97,8 @@ export const RUN_PLAYER_CSS = `${PLAYER_CSS}
 .track{position:relative;flex:none;height:var(--control);margin:var(--s-sm) var(--s-md) 0}
 .track::before{content:"";position:absolute;left:calc(var(--s-md)*-1);right:calc(var(--s-md)*-1);top:50%;height:2px;background:var(--gray-800)}
 .tick{position:absolute;top:50%;transform:translate(-50%,-50%);width:var(--status);height:var(--status);padding:0;border-radius:50%;font:var(--label-strong);background:var(--black);color:var(--white);border:2px solid var(--gray-500)}
-.tick.dot{width:var(--s-md);height:var(--s-md)}.tick.good{background:var(--white);border-color:var(--white);color:var(--black)}
-.tick.bad{background:var(--error);border-color:var(--error)}.tick.wait{background:var(--gray-700);border-color:var(--gray-700)}
+.tick.dot{width:var(--s-md);height:var(--s-md)}.tick.good{background:var(--green-300);border-color:var(--green-300);color:var(--black)}
+.tick.bad{background:var(--red-300);border-color:var(--red-300);color:var(--black)}.tick.wait{background:var(--gray-700);border-color:var(--gray-700)}.tick.undecided{background:var(--brown-300);border-color:var(--brown-300);color:var(--black)}
 .tick[aria-current="step"]{outline:2px solid var(--yellow-300);outline-offset:2px}
 .steps-panel{min-height:0;display:flex;flex-direction:column;border-left:1px solid var(--line)}
 .rp-steps{list-style:none;margin:0;padding:0}.rp-steps[data-only="checks"] li:not(.check){display:none}
@@ -102,8 +107,10 @@ export const RUN_PLAYER_CSS = `${PLAYER_CSS}
 .line:hover{background:var(--chalk)}.line[aria-current="step"]{font-weight:500}
 .line .n,.line-kind,.line .end .how{color:var(--text-3);font:400 var(--fs-xs)/1.75 var(--mono);letter-spacing:.01em}
 .line .n{text-align:center}.line-kind{display:block}
+.line .said{display:block;width:fit-content;margin-top:var(--s-xs);padding:0 var(--s-sm);border-radius:var(--r-xs);background:var(--yellow-300);color:var(--black);font:500 var(--fs-xs)/1.75 var(--mono)}.line .said[hidden]{display:none}
 .line .end{display:contents}.line .end .how{grid-column:3;grid-row:1}
 .step-status{grid-column:3;grid-row:2;justify-self:end;border-radius:var(--r-xs);padding:0 var(--s-sm);font:500 var(--fs-xs)/1.75 var(--mono);letter-spacing:.01em;color:var(--text-2);box-shadow:inset 0 0 0 1px var(--line)}
+.step-status.undecided{color:var(--white);background:var(--wait);box-shadow:none}
 /* A check that passed or failed shows a tick or a cross where its number would be. An action that was done shows only its number. */
 .check .step-status.good,.step-status.bad{grid-column:1;grid-row:1;justify-self:center;margin-top:calc((1.75*var(--fs-xs) - var(--s-md))/2)}
 li:not(.check) .step-status.good{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -128,7 +135,15 @@ if (root) {
     for (const b of all(".users button")) b.setAttribute("aria-pressed", String(b.dataset.user === user));
     place();
   };
-  const pick = (n, play) => {
+  // under: the step the shown video is on, so a step is picked once as the video reaches it.
+  let under;
+  const stepAt = (user, seconds) => {
+    let found;
+    for (const l of all(".line[data-user]")) if (l.dataset.user === user && Number(l.dataset.at) <= seconds + 0.01) found = l.dataset.step;
+    return found;
+  };
+  // Shows a step as the one picked: its line, its mark and its details.
+  const show = (n) => {
     for (const el of all("[data-step]")) {
       if (el.matches(".step-card, .shot")) el.hidden = el.dataset.step !== String(n);
       else if (el.dataset.step === String(n)) el.setAttribute("aria-current", "step");
@@ -136,6 +151,11 @@ if (root) {
     }
     const line = root.querySelector('.line[data-step="' + n + '"]');
     if (line) line.scrollIntoView({ block: "nearest" });
+    const url = new URL(location.href); url.searchParams.set("step", n); history.replaceState(null, "", url);
+    return line;
+  };
+  const pick = (n, play) => {
+    const line = show(n);
     // In an agent's run, picking a step brings what the agent did for it into view.
     const mark = root.querySelector('.at-step[data-step="' + n + '"]');
     if (mark && play) mark.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -145,10 +165,22 @@ if (root) {
       showUser(line.dataset.user);
       const video = root.querySelector('.screen[data-user="' + line.dataset.user + '"] video');
       video.currentTime = Number(line.dataset.at);
+      // Lines in the same second share a place in the video. The one picked stays picked there.
+      under = stepAt(line.dataset.user, Number(line.dataset.at));
       if (play) video.play().catch(() => {});
     }
-    const url = new URL(location.href); url.searchParams.set("step", n); history.replaceState(null, "", url);
   };
+  for (const s of screens) {
+    const video = s.querySelector("video");
+    video.addEventListener("timeupdate", () => {
+      if (s.hidden) return;
+      const n = stepAt(s.dataset.user, video.currentTime);
+      if (n === under) return;
+      under = n;
+      // A jump on the position bar picks the step there too, playing or not.
+      if (n) show(n);
+    });
+  }
   // Each mark's place on its video's timeline, spread so none sits on another.
   function place() {
     for (const s of screens) {

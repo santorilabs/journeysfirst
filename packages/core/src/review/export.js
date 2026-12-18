@@ -2,7 +2,7 @@ import { copyFileSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { FILE_NAME } from "../format/runfile.js";
 import { screenshotFile } from "../shared/display.js";
-import { indexPage, listRuns, runPage } from "./review.js";
+import { indexPage, isShot, listRuns, runPage } from "./review.js";
 import { captionTrack } from "./video-lines.js";
 
 /**
@@ -46,7 +46,9 @@ export function exportReview(dir, out, { includeTranscripts = false } = {}) {
       captions: (name) => tracks.get(name),
     }));
   }
+  // A row shows only the screenshots its run's page was given, from the same copies.
   writeFileSync(join(target, "index.html"), indexPage(runs, (journey, id) =>
-    `runs/${encodeURIComponent(journey)}/${encodeURIComponent(id)}/index.html`));
+    `runs/${encodeURIComponent(journey)}/${encodeURIComponent(id)}/index.html`, (journey, id, name) =>
+    (isShot(join(target, "runs", journey, id, "assets"), name) ? `runs/${encodeURIComponent(journey)}/${encodeURIComponent(id)}/assets/${encodeURIComponent(name)}` : undefined)));
   return target;
 }

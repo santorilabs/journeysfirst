@@ -1,6 +1,7 @@
 // Local review UI: serves the run folders written by the reporter or RunRecorder.
 //   /                      every run, newest first
 //   /runs/<journey>/<run>  one run: the promise, whether it held, and the run player (see run-player.js)
+//   /runs/<journey>/<run>/reviews  POST: a comment left on the run's page (see comments.js)
 //   /captions/<journey>/<run>/<video>.vtt  each line of a video as a captions track
 // Reads run results v1. Older run files (draft 0) are shown in v1 terms.
 import { createServer } from "node:http";
@@ -12,6 +13,8 @@ import { findJourney } from "../format/run-folder.js";
 import { REVIEW_PASSES, batchResult, esc, isCheck, reviewCountText, runTitle, screenshotFile, screenshotPage, stepState, videoAt } from "../shared/display.js";
 import { FILE_NAME, runResult } from "../format/runfile.js";
 import { VERSION } from "../shared/version.js";
+import { COMMENTS_SCRIPT, commentsHtml, takeComment } from "./comments.js";
+import { filmstripHtml } from "./filmstrip.js";
 import { RUN_PLAYER_SCRIPT, runPlayerHtml } from "./run-player.js";
 import { badge } from "./primitives.js";
 import { PAGE_CSS } from "./style.js";
@@ -51,7 +54,9 @@ export function serveReview({ dir = "journey-runs", port = 4400, host = "127.0.0
       return res.writeHead(400, { "content-type": "text/plain" }).end("Bad request: the path is not valid percent-encoding.");
     }
     try {
-      if (url === "/") return html(res, indexPage(listRuns(root)));
+      const comment = url.match(/^\/runs\/([^/]+)\/([^/]+)\/reviews$/);
+      if (comment) return takeComment(req, res, safeJoin(root, comment[1], comment[2]));
+      if (url === "/") return html(res, indexPage(listRuns(root), undefined, (journey, id, name) => (isShot(safeJoin(root, journey, id), name) ? `/files/${encodeURIComponent(journey)}/${encodeURIComponent(id)}/${encodeURIComponent(name)}` : undefined)));
       const run = url.match(/^\/runs\/([^/]+)\/([^/]+)\/?$/);
       if (run) return html(res, runPage(readRun(root, run[1], run[2]), run[1], run[2], safeJoin(root, run[1], run[2])));
       const track = url.match(/^\/captions\/([^/]+)\/([^/]+)\/([^/]+)\.vtt$/);
@@ -167,8 +172,18 @@ function safeJoin(root, ...parts) {
   return path;
 }
 
-/** @param {RunEntry[]} runs @param {(journey: string, id: string) => string} runUrl */
-export function indexPage(runs, runUrl = (journey, id) => `/runs/${encodeURIComponent(journey)}/${encodeURIComponent(id)}`) {
+/**
+ * Whether a file in a run folder is a screenshot a page can show.
+ * @param {string} folder the run folder @param {string} name
+ */
+export const isShot = (folder, name) => FILE_NAME.test(name) && /\.(png|jpe?g|gif|webp|avif)$/i.test(name) && Boolean(lstatSync(join(folder, name), { throwIfNoEntry: false })?.isFile());
+
+/**
+ * @param {RunEntry[]} runs @param {(journey: string, id: string) => string} runUrl
+ * @param {(journey: string, id: string, name: string) => string | undefined} shotUrl the address of a run's screenshot,
+ *   when it can be shown. With none, the rows have no screenshots.
+ */
+export function indexPage(runs, runUrl = (journey, id) => `/runs/${encodeURIComponent(journey)}/${encodeURIComponent(id)}`, shotUrl = () => undefined) {
   /** Repeated runs of one test, kept together under their first run's place. @type {Map<string, RunEntry[]>} */
   const batches = new Map();
   for (const entry of runs) {
@@ -182,7 +197,7 @@ export function indexPage(runs, runUrl = (journey, id) => `/runs/${encodeURIComp
       const batch = entry.run.repeat?.batch;
       if (batch && shown.has(batch)) return "";
       if (batch) shown.add(batch);
-      const row = batch ? batchRow(/** @type {RunEntry[]} */ (batches.get(batch)), runUrl) : runRow(entry, runUrl);
+      const row = batch ? batchRow(/** @type {RunEntry[]} */ (batches.get(batch)), runUrl) : runRow(entry, runUrl, shotUrl);
       // A band names the day above the first run of that day.
       const started = dayOf(entry.run.started_at);
       const band = started && started !== day ? `<div class="day">${esc(started)}</div>` : "";
@@ -191,7 +206,7 @@ export function indexPage(runs, runUrl = (journey, id) => `/runs/${encodeURIComp
     })
     .join("");
   const failed = runs.filter((entry) => entry.run.result === "failed").length;
-  const heading = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}${failed ? `, ${failed} failed` : ""}` : "Journey runs";
+  const heading = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}${failed ? `, <span class="failed-count">${failed} failed</span>` : ""}` : "Journey runs";
   return layout("Journey runs", `<h1>${heading}</h1>${rows ? `<div class="rows">${rows}</div>` : '<p class="empty">No runs yet. Run a journey and its run shows up here.</p>'}`, [{ text: "Journey runs" }]);
 }
 
@@ -203,7 +218,7 @@ function batchRow(entries, runUrl) {
   const links = sorted
     .map(({ journey, id, run }) => `<a href="${esc(runUrl(journey, id))}">${badge(run.result)} run ${esc(run.repeat?.n)}</a>`)
     .join(" ");
-  return `<div class="row">
+  return `<div class="row ${esc(result)}">
         <span class="title">${badge(result)} ${esc(title(first.run))}${first.run.journey?.case ? ` <span class="how">(${esc(first.run.journey.case)})</span>` : ""}</span>
         <span class="summary">${esc(summary)}</span>
         <span class="runs">${links}</span>
@@ -211,12 +226,16 @@ function batchRow(entries, runUrl) {
       </div>`;
 }
 
-/** @param {RunEntry} entry @param {(journey: string, id: string) => string} runUrl */
-function runRow({ journey, id, run }, runUrl) {
-  return `<a class="row" href="${esc(runUrl(journey, id))}">
+/**
+ * @param {RunEntry} entry @param {(journey: string, id: string) => string} runUrl
+ * @param {(journey: string, id: string, name: string) => string | undefined} shotUrl
+ */
+function runRow({ journey, id, run }, runUrl, shotUrl) {
+  return `<a class="row ${esc(run.result)}" href="${esc(runUrl(journey, id))}">
         <span class="title">${badge(run.result)} ${esc(title(run))}${run.journey?.case ? ` <span class="how">(${esc(run.journey.case)})</span>` : ""}${found(run)}</span>
         <span class="summary">${checkSummary(run)}</span>
         ${indexMeta(run)}
+        ${filmstripHtml(run.steps, (name) => shotUrl(journey, id, name))}
       </a>`;
 }
 
@@ -281,23 +300,25 @@ export function runPage(run, journey, id, folder, assets) {
   /** @type {Array<{file: string, body: string, truncated: boolean}>} */
   const kept = [];
   const transcripts = showTranscripts ? transcriptPanels(run, folder, session ? { skip: session.file, kept } : {}) : new Map();
+  // Only the local server can take a comment. An exported page shows the ones the run has.
+  const live = !assets;
   const steps = run.steps.map((/** @type {StepFields} */ step, i) => {
     const at = videoAt(step, media);
     const shots = screenshots(step, i + 1, fileUrl);
-    const card = stepCard(step, at || session ? shots : "") + (report?.line === i + 1 ? reportedSection(report) : "") + (transcripts.get(i + 1) ?? "");
-    return { n: i + 1, text: String(step.check ?? step.says ?? ""), isCheck: isCheck(step), state: stepState(step), by: step.by || undefined, at: at?.seconds, card, shot: at || session ? undefined : shots || undefined };
+    const card = stepCard(step, at || session ? shots : "", isCheck(step) ? commentsHtml(reviewsOf(run), step.id, live) : "") + (report?.line === i + 1 ? reportedSection(report) : "") + (transcripts.get(i + 1) ?? "");
+    return { said: isCheck(step) ? reviewsOf(run).filter((r) => r.on === step.id).length : 0, n: i + 1, text: String(step.check ?? step.says ?? ""), isCheck: isCheck(step), state: stepState(step), by: step.by || undefined, at: at?.seconds, card, shot: at || session ? undefined : shots || undefined };
   });
   const openAt = (steps.find((s) => s.state === "failed") ?? steps.find((s) => s.isCheck && s.state !== "passed"))?.n ?? steps.length;
   const repo = run.repos?.[0];
   const facts = [when(run.started_at), run.ran_by?.agent, repo && `${repo.branch ?? repo.repo}${repo.commit ? ` @ ${String(repo.commit).slice(0, 7)}` : ""}`, run.journey?.case && `case ${run.journey.case}`].filter(Boolean);
   const details = runDetails(run) + (transcripts.get(0) ?? "") + (assets ? "" : traceSection((run.media ?? []).filter((m) => m.kind === "trace"), folder, liveFile));
-  const panels = [{ name: "findings", label: reviewCountText(run) || "Findings", html: findingsSection(run) + reviewsSection(run) }, ...(details ? [{ name: "details", label: "Run details", html: details }] : [])];
+  const panels = [{ name: "findings", label: reviewCountText(run) || "Findings", html: findingsSection(run, live) + reviewsSection(run) }, ...(details ? [{ name: "details", label: "Run details", html: details }] : [])];
   return layout(
     title(run),
-    `${stripHtml(badge(run.result), checkSummary(run), /** @type {string[]} */ (facts), run.promise ?? title(run))}
+    `${stripHtml(badge(run.result), checkSummary(run), /** @type {string[]} */ (facts), run.promise ?? title(run), run.result)}
      ${run.problems?.length ? `<section class="problems"><p><b>This run file breaks the rules.</b> What is shown below is what the rules allow, not what the file claims.</p><ul>${run.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
      ${steps.length ? runPlayerHtml({ steps, videos, openAt, panels, log: session ? sessionHtml(session, run.steps, kept) : "" }) : `<p class="empty">This run has no steps.</p>${panels.map((p) => p.html).join("")}`}
-     <script>${RUN_PLAYER_SCRIPT}</script>`,
+     <script>${RUN_PLAYER_SCRIPT}${live ? COMMENTS_SCRIPT : ""}</script>`,
     [{ text: "All runs", href: assets ? "../../../index.html" : "/" }, { text: title(run) }, ...(run.started_at ? [{ text: when(run.started_at) }] : [])],
     true,
   );
@@ -306,9 +327,10 @@ export function runPage(run, journey, id, folder, assets) {
 /**
  * The strip at the top of a run page: the verdict, a summary, facts, and the promise.
  * @param {string} verdict as HTML @param {string} summary @param {string[]} facts @param {string} heading
+ * @param {string} [result] the run's result, which colors the strip's top edge. A page that is not one run's has none.
  */
-export function stripHtml(verdict, summary, facts, heading) {
-  return `<section class="strip">
+export function stripHtml(verdict, summary, facts, heading, result) {
+  return `<section class="strip ${esc(result ?? "plain")}">
        <p class="verdict-row">${verdict} <span class="summary">${summary}</span> <span class="facts">${facts.map(esc).join(" · ")}</span></p>
        <h1>${esc(heading)}</h1>
      </section>`;
@@ -332,15 +354,17 @@ function screenshots(step, n, fileUrl) {
  * @param {StepFields} step
  * @param {string} folded the step's screenshots when it is in a video, where they fold away.
  *   A step in no video shows them where the video would be.
+ * @param {string} comments what people said about a check, and the box to say more, as HTML
  */
-function stepCard(step, folded) {
+function stepCard(step, folded, comments) {
   return `${step.added ? '<p class="how">added by the agent</p>' : ""}
     ${step.claimed ? `<p class="how">Claimed ${esc(step.claimed)}, but ${esc(lowerFirst(step.reason ?? "it had no evidence."))}</p>` : ""}
     ${step.reason && !step.claimed ? `<p class="error">${esc(step.reason)}</p>` : ""}
     ${step.cause && !step.claimed ? `<p class="how">Cause: ${esc(step.cause)}</p>` : ""}
     ${step.proof && step.proof !== step.reason ? `<p>${esc(step.proof)}</p>` : ""}
     ${evidenceList(step.evidence ?? [], { open: true, repeated: [step.reason, step.proof] })}
-    ${folded ? `<details><summary>Screenshot</summary>${folded}</details>` : ""}`;
+    ${folded ? `<details><summary>Screenshot</summary>${folded}</details>` : ""}
+    ${comments}`;
 }
 
 /**
@@ -435,8 +459,9 @@ function traceSection(traces, folder, fileUrl) {
 /**
  * What the review found, under the verdict. A finding never changes the verdict.
  * @param {ShownRun} run
+ * @param {boolean} live whether this page can take a comment on a finding
  */
-function findingsSection(run) {
+function findingsSection(run, live) {
   const head = '<section class="start" aria-label="Findings"><h2>Findings</h2>';
   if (!Array.isArray(run.findings)) return `${head}<p>Not reviewed.</p></section>`;
   const items = findingsOf(run);
@@ -454,9 +479,9 @@ function findingsSection(run) {
       <p class="says">${esc(f.says)}</p>
       ${f.ask !== undefined ? `<p>${esc(f.ask)}</p>` : ""}
       ${f.step !== undefined ? `<p class="how"><a href="?step=${esc(f.step)}#steps">Step ${esc(f.step)}</a></p>` : ""}
-      ${reviews.filter((r) => r.on === f.id).map((r) => `<p class="call"><b>${esc(r.by)}</b>: ${esc(r.says)} <span class="how">${esc(when(r.at))}</span></p>`).join("")}
       ${evidenceList(Array.isArray(f.evidence) ? f.evidence.filter((e) => e && typeof e === "object") : [])}
       <details><summary>Review criterion</summary><p>${esc(group)}: ${esc(f.criterion)}</p></details>
+      ${commentsHtml(reviews, f.id, live)}
     </li>`;
   const body = [...groups].flatMap(([name, list]) => list.map((f) => item(f, name)));
   return `${head}<ul class="findings">${body.join("")}</ul></section>`;

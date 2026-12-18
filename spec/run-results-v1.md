@@ -45,6 +45,7 @@ journey-runs/share-by-link/2026-11-08-1802-7d2e91fa/
 
 - `npx journeysfirst add-findings <run folder> <file>` adds findings. The file is `{"findings": [...]}`. Add them before publishing.
 - `npx journeysfirst add-review <run folder> --on <id> --by <person> --says "<their words>"` adds a person's call on a check or a finding.
+- A comment left on the local review page (`npx journeysfirst review`) is saved as the same record.
 - The list of review criteria is in the `journey-review` skill, not the format.
 
 ## Publishing

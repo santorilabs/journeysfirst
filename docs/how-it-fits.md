@@ -138,7 +138,9 @@ Files, in `src/review/`:
 - `compare-page.js`: `compare --out <new folder>` writes the run page, given 2 runs, with the screenshots it shows. One switch under the strip shows the screen after, the screen before, or both side by side, in the run player. Each line says got worse, changed or same when both runs measured it, and its card says what differs. The third tab has one sentence for each user.
 - `tool-calls.js`: the tool calls an agent made through an MCP proxy, read from a run's transcripts. Each call's start and wait, the errors and whether the agent recovered, and the average of earlier passed runs. `measured.js` prints them.
 - `session.js`: an agent's saved session as rows on the run page, where the video would be: what it said, each command and each tool call, under the step each was done for. The files the run kept are tabs beside it.
-- `run-player.js`: the run player on the review page: one user's video at a time, a switch between users, and each step as a mark on the timeline.
+- `run-player.js`: the run player on the review page: one user's video at a time, a switch between users, and each step as a mark on the timeline. While a video plays, the step it is on is the one picked in the list.
+- `filmstrip.js`: the screenshots on a run's row in the run list: up to 6 of its steps, spread from the first to the last, with a step that failed always among them.
+- `comments.js`: comments on the local review page. Each check and each finding has a box. A comment is written into the run with `addReview`, the same record `add-review` writes. Only a page the server served can send one. An exported page shows the comments and has no box.
 - `player.js`: the review page's video player. Its controls sit under the video, so they never cover the captions. It holds on each line of a video that recorded with no waiting.
 - `video-lines.js`: where each line is in a video: the captions track, and where the player holds.
 

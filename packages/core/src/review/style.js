@@ -1,6 +1,8 @@
 // The review page's parts: the page frame with its header bar and footer, the
 // run list, a run's strip, and the sections a run can have. PAGE_CSS is every
 // style on a page, in order: the foundation, the primitives, then the parts.
+import { COMMENTS_CSS } from "./comments.js";
+import { FILMSTRIP_CSS } from "./filmstrip.js";
 import { PRIMITIVES_CSS } from "./primitives.js";
 import { RUN_PLAYER_CSS } from "./run-player.js";
 import { SESSION_CSS } from "./session.js";
@@ -23,6 +25,11 @@ main{flex:1;min-width:0;padding:var(--s-xl) var(--s-xl) var(--s-2xl)}
 .row>*{grid-column:1}.row .title{font-weight:500;display:flex;align-items:center;gap:var(--s-sm);flex-wrap:wrap}.row .summary{font-size:var(--fs-sm);color:var(--text-2)}
 .row .row-meta{grid-column:2;grid-row:1/span 3;display:flex;flex-direction:column;align-items:flex-end;font:var(--label);letter-spacing:.01em}
 a.row:hover{background:var(--chalk)}
+/* A run's result is also the color of its row's left edge, so a list of runs reads at a glance. A run that failed is tinted. */
+.row{box-shadow:inset var(--s-xs) 0 0 var(--wait)}.row.passed{box-shadow:inset var(--s-xs) 0 0 var(--pass)}
+.row.failed{box-shadow:inset var(--s-xs) 0 0 var(--fail);background:var(--red-50)}a.row.failed:hover{background:var(--red-50);filter:brightness(.98)}
+.failed-count{color:var(--fail)}
+.strip{box-shadow:inset 0 var(--s-xs) 0 var(--wait)}.strip.passed{box-shadow:inset 0 var(--s-xs) 0 var(--pass)}.strip.failed{box-shadow:inset 0 var(--s-xs) 0 var(--fail);background:var(--red-50)}.strip.plain{box-shadow:none}
 .runs{display:flex;flex-wrap:wrap;gap:var(--s-xs) var(--s-md);font-size:var(--fs-sm)}.runs a{text-decoration:none}
 .verdict-row{display:flex;gap:var(--s-sm);align-items:center;flex-wrap:wrap;margin:0 0 var(--s-sm)}.summary{font-weight:500}
 .facts{font:var(--label);letter-spacing:.01em;color:var(--text-3)}
@@ -59,4 +66,4 @@ a.row:hover{background:var(--chalk)}
 }`;
 
 /** Every style on a review page. */
-export const PAGE_CSS = `${TOKENS_CSS}\n${PRIMITIVES_CSS}\n${PARTS_CSS}\n${RUN_PLAYER_CSS}\n${SESSION_CSS}`;
+export const PAGE_CSS = `${TOKENS_CSS}\n${PRIMITIVES_CSS}\n${PARTS_CSS}\n${RUN_PLAYER_CSS}\n${SESSION_CSS}\n${COMMENTS_CSS}\n${FILMSTRIP_CSS}`;

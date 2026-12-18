@@ -15,6 +15,10 @@ What changed:
 - A replay no longer waits so its video can be watched. It still records a video for every user. The review page shows the line in progress under the video and holds on each line: half a second after an action, 2.5 seconds after a check. A video from an earlier version plays as before.
 - `recording` on `test.journey`, or in the config's `use`, says how a run records. `"paced"` records the video as before: the run waits after each line, and the video shows the caption bar and click marks. `false` records no video. `captions` and a step's `caption` apply to a paced video. `pause` defaults to 500 for a paced video and 0 for any other run.
 - A step's `at` and `took` are written to the millisecond.
+- The local review page takes comments. Each check and each finding has a box for your words and your name. A comment is saved in the run's `reviews`, the same record `add-review` writes, and never changes a verdict or the result. A check's line says how many comments it has. An exported page shows the comments and has no box.
+- Each run's row in the run list shows up to 6 screenshots of its steps, numbered, spread from the first step to the last. A step that failed is always one of them, outlined in red.
+- While a video plays on a run's page, the step list and the timeline follow it: the step the video is on is the one picked, with its details open.
+- Results have their own colors on the review page, the same as on the caption bar in a video: green for passed, red for failed, brown for blocked and not checked. A run's row in the list has its result's color on its left edge, and a run that failed is tinted.
 
 ## 0.0.7
 
